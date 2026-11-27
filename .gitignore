@@ -1,0 +1,6 @@
+# Environment Variables (can opt-in for committing if needed)
+*.env*
+!.env.example
+
+# IDE Settings
+.vscode/
