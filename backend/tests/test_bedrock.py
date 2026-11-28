@@ -1,0 +1,757 @@
+"""BedrockAIProvider against a stubbed bedrock-runtime client (botocore
+Stubber validates our converse payloads against the real API model) and a
+scripted fake client for multi-call flows: text and image blocks, no
+temperature for Claude Haiku 5.5, text-block joining, JSON repair retry,
+dropping invalid items, model fallback and throttling backoff."""
+
+import json
+import threading
+from collections.abc import Callable
+from typing import Any
+from uuid import uuid4
+
+import boto3
+import pytest
+from botocore.exceptions import ClientError, ReadTimeoutError
+from botocore.stub import Stubber
+
+from app.services.ai import bedrock
+from app.services.ai.base import (
+    AIProviderError,
+    ChatMessage,
+    ChunkContext,
+    FrameImage,
+    LectureContext,
+    LectureInfo,
+    QuestionToRephrase,
+    SlideNote,
+)
+from app.services.ai.bedrock import (
+    BedrockAIProvider,
+    accepts_temperature,
+    build_conversation,
+    join_text_blocks,
+)
+from app.services.ai.json_utils import JsonExtractionError, extract_json_object
+from app.services.media_base import Keyframe
+from app.services.timeline import Silence
+from app.services.transcription.base import TranscriptSegment
+
+HAIKU = "eu.anthropic.claude-haiku-5-5"
+NOVA = "eu.amazon.nova-pro-v1:0"
+LECTURE = LectureInfo(76593, "Loss Functions", "Introduction to Deep Learning", "en")
+SEGMENTS = [
+    TranscriptSegment(1550.0, 1556.0, "Welcome back."),
+    TranscriptSegment(1600.0, 1610.0, "The L2 loss squares each difference."),
+    TranscriptSegment(1700.0, 1712.0, "The L1 loss takes the absolute difference."),
+]
+
+
+def _question(**overrides: Any) -> dict[str, Any]:
+    question = {
+        "question_text": "Why does the L2 loss punish large errors more than L1?",
+        "options": [
+            "It squares each difference",
+            "It takes absolute values",
+            "It ignores outliers",
+            "It averages the labels",
+        ],
+        "correct_option_index": 0,
+        "explanation": "Squaring makes large differences grow quadratically.",
+        "covered_start_sec": 1600.0,
+        "covered_end_sec": 1712.0,
+        "answer_timestamp_sec": 1600.0,
+        "topic_tag": "L1 vs L2 loss",
+        "importance_score": 8,
+    }
+    question.update(overrides)
+    return question
+
+
+def _chunk(**overrides: Any) -> ChunkContext:
+    values: dict[str, Any] = {
+        "lecture": LECTURE,
+        "chunk_start_sec": 1535.0,
+        "chunk_end_sec": 1835.0,
+        "is_first_chunk": True,
+        "is_last_chunk": False,
+        "segments": SEGMENTS,
+        "slides": [SlideNote(1612.0, "### Regression Losses\n- L2, L1")],
+        "silences": [Silence(1535.0, 1549.0)],
+        "uploaded_slides_text": None,
+        "min_questions": 2,
+        "max_questions": 3,
+    }
+    values.update(overrides)
+    return ChunkContext(**values)
+
+
+def _lecture_context(**overrides: Any) -> LectureContext:
+    values: dict[str, Any] = {
+        "lecture": LECTURE,
+        "window_start_sec": 1535.0,
+        "window_end_sec": 1835.0,
+        "segments": SEGMENTS,
+        "slides": [],
+        "uploaded_slides_text": None,
+    }
+    values.update(overrides)
+    return LectureContext(**values)
+
+
+def _response(text: str, *, reasoning: bool = False, stop: str = "end_turn") -> dict:
+    content: list[dict[str, Any]] = []
+    if reasoning:
+        content.append(
+            {
+                "reasoningContent": {
+                    "reasoningText": {"text": "Let me think {", "signature": "x"}
+                }
+            }
+        )
+    content.append({"text": text})
+    return {
+        "output": {"message": {"role": "assistant", "content": content}},
+        "stopReason": stop,
+        "usage": {"inputTokens": 10, "outputTokens": 20, "totalTokens": 30},
+        "metrics": {"latencyMs": 100},
+    }
+
+
+def _client_error(code: str, message: str = "error") -> ClientError:
+    return ClientError({"Error": {"Code": code, "Message": message}}, "Converse")
+
+
+class FakeClient:
+    """Scripted ``converse``: each entry is a response dict, an exception, or
+    a function of the request returning one of those."""
+
+    def __init__(self, *script: Any) -> None:
+        self.script = list(script)
+        self.calls: list[dict[str, Any]] = []
+        self._lock = threading.Lock()
+
+    def converse(self, **request: Any) -> dict[str, Any]:
+        with self._lock:
+            self.calls.append(request)
+            entry = self.script.pop(0)
+        if callable(entry) and not isinstance(entry, BaseException):
+            entry = entry(request)
+        if isinstance(entry, BaseException):
+            raise entry
+        return entry
+
+
+def _provider(client: Any, sleeps: list[float] | None = None) -> BedrockAIProvider:
+    return BedrockAIProvider(
+        client=client,
+        model_ids=(HAIKU, NOVA),
+        sleep=(sleeps if sleeps is not None else []).append,
+    )
+
+
+def _stubbed() -> tuple[Any, Stubber]:
+    client = boto3.client(
+        "bedrock-runtime",
+        region_name="eu-central-1",
+        aws_access_key_id="testing",
+        aws_secret_access_key="testing",
+    )
+    return client, Stubber(client)
+
+
+# Payload shape (validated by botocore against the Bedrock API model)
+
+
+def test_slide_batch_payload_has_text_and_image_blocks_and_no_temperature():
+    client, stubber = _stubbed()
+    frames = [Keyframe(1537.0, b"\xff\xd8jpeg-1"), Keyframe(1570.0, b"\xff\xd8jpeg-2")]
+    answer = {
+        "frames": [
+            {"frame": 1, "is_slide": True, "markdown": "### Loss Functions"},
+            {"frame": 2, "is_slide": False, "markdown": ""},
+        ]
+    }
+    expected = {
+        "modelId": HAIKU,
+        "system": [{"text": bedrock.prompts.slides_system("en")}],
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"text": "Frame 1 (at 1537.0 s):"},
+                    {
+                        "image": {
+                            "format": "jpeg",
+                            "source": {"bytes": b"\xff\xd8jpeg-1"},
+                        }
+                    },
+                    {"text": "Frame 2 (at 1570.0 s):"},
+                    {
+                        "image": {
+                            "format": "jpeg",
+                            "source": {"bytes": b"\xff\xd8jpeg-2"},
+                        }
+                    },
+                    {"text": bedrock.prompts.slides_instructions(2)},
+                ],
+            }
+        ],
+        "inferenceConfig": {"maxTokens": bedrock.MAX_TOKENS_SLIDES},
+    }
+    stubber.add_response(
+        "converse", _response(json.dumps(answer), reasoning=True), expected
+    )
+    with stubber:
+        notes = _provider(client).describe_slides(frames, "en")
+    stubber.assert_no_pending_responses()
+    assert notes == [SlideNote(1537.0, "### Loss Functions")]
+    assert client.meta.region_name == "eu-central-1"
+
+
+def test_nova_fallback_payload_gets_a_temperature():
+    client, stubber = _stubbed()
+    stubber.add_client_error(
+        "converse",
+        service_error_code="AccessDeniedException",
+        service_message="You don't have access to the model with the specified model ID.",
+        http_status_code=403,
+    )
+    answer = {
+        "break_slots": [],
+        "questions": [
+            _question(),
+            _question(
+                question_text="What does the L1 loss sum up?",
+                answer_timestamp_sec=1700.0,
+                correct_option_index=1,
+                options=[
+                    "Squared differences",
+                    "Absolute differences",
+                    "Labels",
+                    "Weights",
+                ],
+            ),
+        ],
+    }
+
+    def check_nova(request: dict[str, Any]) -> None:
+        assert request["inferenceConfig"]["temperature"] == bedrock.TEMPERATURE_PLAN
+
+    stubber.add_response("converse", _response(json.dumps(answer)))
+    calls: list[dict[str, Any]] = []
+    client.meta.events.register(
+        "provide-client-params.bedrock-runtime.Converse",
+        lambda params, **kwargs: calls.append(params),
+    )
+    with stubber:
+        plan = _provider(client).plan_chunk(_chunk())
+    stubber.assert_no_pending_responses()
+    assert [call["modelId"] for call in calls] == [HAIKU, NOVA]
+    assert "temperature" not in calls[0]["inferenceConfig"]
+    check_nova(calls[1])
+    assert len(plan.questions) == 2
+
+
+def test_default_client_is_bedrock_runtime_in_eu_central_1():
+    provider = BedrockAIProvider()
+    assert provider._client.meta.service_model.service_name == "bedrock-runtime"
+    assert provider._client.meta.region_name == "eu-central-1"
+
+
+# Text blocks and JSON
+
+
+def test_only_text_blocks_are_joined():
+    content = [
+        {"reasoningContent": {"reasoningText": {"text": "{not json}"}}},
+        {"text": '{"a": '},
+        {"text": "1}"},
+        {"image": {"format": "png"}},
+    ]
+    assert join_text_blocks(content) == '{"a": \n1}'
+    assert join_text_blocks(None) == ""
+
+
+def test_extract_json_object_handles_fences_and_prose():
+    assert extract_json_object('```json\n{"a": [1, {"b": 2}]}\n```') == {
+        "a": [1, {"b": 2}]
+    }
+    assert extract_json_object('Here you go:\n{"x": "y {z}"}\nThanks!') == {
+        "x": "y {z}"
+    }
+    with pytest.raises(JsonExtractionError, match="invalid JSON"):
+        extract_json_object('{"a": 1,}')
+    with pytest.raises(JsonExtractionError, match="empty"):
+        extract_json_object("   ")
+    with pytest.raises(JsonExtractionError, match="no JSON object"):
+        extract_json_object("[1, 2]")
+
+
+def test_accepts_temperature():
+    assert not accepts_temperature(HAIKU)
+    assert accepts_temperature(NOVA)
+
+
+# plan_chunk
+
+
+def test_plan_drops_invalid_items_when_enough_valid_ones_remain():
+    answer = {
+        "break_slots": [
+            {"timestamp_sec": 1712.0, "quality_score": 9, "reason": "topic done"},
+            {"timestamp_sec": 99999.0},
+        ],
+        "questions": [
+            _question(),
+            _question(question_text="Three options?", options=["a", "b", "c"]),
+            _question(question_text="Duplicate options?", options=["a", "a", "b", "c"]),
+            _question(question_text="Index out of range?", correct_option_index=4),
+            _question(question_text="Outside the chunk?", answer_timestamp_sec=5000.0),
+            _question(
+                question_text="What does L1 measure?",
+                options=[
+                    "A) Absolute error",
+                    "B) Squared error",
+                    "C) Cosine",
+                    "D) Rank",
+                ],
+                answer_timestamp_sec=1836.0,  # within tolerance: clamped to the end
+                importance_score=42,
+            ),
+        ],
+    }
+    client = FakeClient(_response(f"```json\n{json.dumps(answer)}\n```"))
+
+    plan = _provider(client).plan_chunk(_chunk())
+
+    assert len(client.calls) == 1  # no repair needed
+    assert [slot.timestamp_sec for slot in plan.break_slots] == [1712.0]
+    assert plan.break_slots[0].quality_score == 0.9
+    assert [q.question_text for q in plan.questions] == [
+        "Why does the L2 loss punish large errors more than L1?",
+        "What does L1 measure?",
+    ]
+    second = plan.questions[1]
+    assert second.options[second.correct_option_index] == "Absolute error"
+    assert sorted(second.options) == [
+        "Absolute error",
+        "Cosine",
+        "Rank",
+        "Squared error",
+    ]
+    assert second.answer_timestamp_sec == 1835.0
+    assert second.importance_score == 10
+
+
+def test_plan_repairs_malformed_json_once_with_the_error():
+    valid = {
+        "questions": [
+            _question(),
+            _question(question_text="Second?", answer_timestamp_sec=1700.0),
+        ]
+    }
+    client = FakeClient(
+        _response('{"questions": [ {"question_text": "Broken"'),
+        _response(json.dumps(valid)),
+    )
+
+    plan = _provider(client).plan_chunk(_chunk())
+
+    assert len(plan.questions) == 2
+    repair = client.calls[1]
+    assert repair["modelId"] == HAIKU
+    messages = repair["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+    assert messages[1]["content"][0]["text"].startswith('{"questions"')
+    feedback = messages[2]["content"][0]["text"]
+    assert "invalid JSON" in feedback
+    assert "Reply with exactly one JSON object" in feedback
+
+
+def test_plan_repair_feeds_back_validation_problems_and_keeps_best_answer():
+    first = {"questions": [_question(), _question(question_text="Bad", options=["x"])]}
+    second = {
+        "questions": [_question(question_text="Only bad", correct_option_index=9)]
+    }
+    client = FakeClient(_response(json.dumps(first)), _response(json.dumps(second)))
+
+    plan = _provider(client).plan_chunk(_chunk(min_questions=2))
+
+    feedback = client.calls[1]["messages"][2]["content"][0]["text"]
+    assert "questions[1]: options" in feedback
+    assert "only 1 valid question(s)" in feedback
+    # Neither answer reached the minimum; the first had one usable question.
+    assert [q.question_text for q in plan.questions] == [_question()["question_text"]]
+
+
+def test_plan_fails_when_no_answer_is_usable():
+    client = FakeClient(_response("Sorry, I can't."), _response("Still no JSON."))
+    with pytest.raises(AIProviderError, match="no usable break slots and questions"):
+        _provider(client).plan_chunk(_chunk())
+
+
+def test_truncated_answer_asks_for_shorter_fields():
+    valid = {
+        "questions": [
+            _question(),
+            _question(question_text="B?", answer_timestamp_sec=1700.0),
+        ]
+    }
+    client = FakeClient(
+        _response('{"questions": [', stop="max_tokens"), _response(json.dumps(valid))
+    )
+    _provider(client).plan_chunk(_chunk())
+    assert "cut off" in client.calls[1]["messages"][2]["content"][0]["text"]
+
+
+def test_plan_prompt_contains_transcript_slides_silences_and_language():
+    client = FakeClient(
+        _response(
+            json.dumps({"questions": [_question(), _question(question_text="B?")]})
+        )
+    )
+    _provider(client).plan_chunk(
+        _chunk(
+            lecture=LectureInfo(1, "Gradienten", "Analysis", "de"),
+            existing_questions=["Old?"],
+        )
+    )
+    prompt = client.calls[0]["messages"][0]["content"][0]["text"]
+    assert "[1600.0-1610.0] The L2 loss squares each difference." in prompt
+    assert "### Regression Losses" in prompt
+    assert "1535.0-1549.0" in prompt
+    assert "in German" in prompt
+    assert "- Old?" in prompt
+    assert "German" in client.calls[0]["system"][0]["text"]
+
+
+# Model fallback and retries
+
+
+def test_throttling_is_retried_with_backoff_on_the_same_model():
+    valid = {"questions": [_question(), _question(question_text="B?")]}
+    client = FakeClient(
+        _client_error("ThrottlingException"),
+        _client_error("ThrottlingException"),
+        _response(json.dumps(valid)),
+    )
+    sleeps: list[float] = []
+    _provider(client, sleeps).plan_chunk(_chunk())
+    assert [call["modelId"] for call in client.calls] == [HAIKU, HAIKU, HAIKU]
+    assert len(sleeps) == 2
+    assert 1.1 <= sleeps[0] <= 1.9 and 2.2 <= sleeps[1] <= 3.8
+
+
+def test_exhausted_throttling_falls_back_to_the_second_model():
+    valid = {"questions": [_question(), _question(question_text="B?")]}
+    client = FakeClient(
+        *[_client_error("ThrottlingException")] * bedrock.MAX_ATTEMPTS_PER_MODEL,
+        _response(json.dumps(valid)),
+    )
+    _provider(client).plan_chunk(_chunk())
+    assert [call["modelId"] for call in client.calls][-1] == NOVA
+
+
+def test_image_support_error_falls_back_and_access_denied_is_remembered():
+    frames = [Keyframe(10.0, b"\xff\xd8a")]
+    answer = json.dumps(
+        {"frames": [{"frame": 1, "is_slide": True, "markdown": "### A"}]}
+    )
+    client = FakeClient(
+        _client_error("ValidationException", "This model doesn't support image input."),
+        _response(answer),
+    )
+    provider = _provider(client)
+    assert provider.describe_slides(frames, "en") == [SlideNote(10.0, "### A")]
+    assert [call["modelId"] for call in client.calls] == [HAIKU, NOVA]
+
+    # A model without access is skipped on the next calls.
+    denied = FakeClient(
+        _client_error("AccessDeniedException"), _response(answer), _response(answer)
+    )
+    provider = _provider(denied)
+    provider.describe_slides(frames, "en")
+    provider.describe_slides(frames, "en")
+    assert [call["modelId"] for call in denied.calls] == [HAIKU, NOVA, NOVA]
+
+
+def test_timeouts_fall_back_and_credential_errors_do_not():
+    answer = json.dumps({"frames": []})
+    timeout = ReadTimeoutError(endpoint_url="https://bedrock-runtime.eu-central-1")
+    client = FakeClient(timeout, _response(answer))
+    _provider(client).describe_slides([Keyframe(1.0, b"\xff\xd8")], "en")
+    assert [call["modelId"] for call in client.calls] == [HAIKU, NOVA]
+
+    expired = FakeClient(_client_error("ExpiredTokenException"))
+    with pytest.raises(AIProviderError, match="ExpiredTokenException"):
+        _provider(expired).describe_slides([Keyframe(1.0, b"\xff\xd8")], "en")
+    assert len(expired.calls) == 1
+
+
+def test_errors_never_leak_arns_or_account_ids():
+    message = (
+        "User: arn:aws:iam::405780148883:user/team01.user1 is not authorized; "
+        "account 405780148883"
+    )
+    client = FakeClient(
+        _client_error("ValidationException", message),
+        _client_error("ValidationException", message),
+    )
+    with pytest.raises(AIProviderError) as caught:
+        _provider(client).explain(_lecture_context(), [], None, "en")
+    assert "405780148883" not in str(caught.value)
+    assert "arn:aws" not in str(caught.value)
+
+
+# describe_slides batching
+
+
+def test_slides_are_sent_in_batches_of_five_with_their_timestamps():
+    frames = [Keyframe(100.0 + 30 * index, b"\xff\xd8%d" % index) for index in range(7)]
+
+    def answer(request: dict[str, Any]) -> dict[str, Any]:
+        images = [b for b in request["messages"][0]["content"] if "image" in b]
+        labels = [b["text"] for b in request["messages"][0]["content"] if "text" in b]
+        assert labels[0].startswith("Frame 1 (at ")
+        items = [
+            {"frame": number, "is_slide": True, "markdown": f"### {labels[number - 1]}"}
+            for number in range(1, len(images) + 1)
+        ]
+        return _response(json.dumps({"frames": items}))
+
+    client = FakeClient(answer, answer)
+    notes = _provider(client).describe_slides(frames, "de")
+
+    assert sorted(
+        len([b for b in c["messages"][0]["content"] if "image" in b])
+        for c in client.calls
+    ) == [2, 5]
+    assert [note.timestamp_sec for note in notes] == [
+        frame.timestamp_sec for frame in frames
+    ]
+    assert notes[5].markdown == "### Frame 1 (at 250.0 s):"
+
+
+def test_one_failed_slide_batch_is_skipped():
+    frames = [Keyframe(float(index * 30), b"\xff\xd8") for index in range(6)]
+
+    def answer(request: dict[str, Any]) -> Any:
+        images = [b for b in request["messages"][0]["content"] if "image" in b]
+        if len(images) == 1:
+            return _client_error("ValidationException", "bad image")
+        items = [{"frame": n, "markdown": "### S"} for n in range(1, 6)]
+        return _response(json.dumps({"frames": items}))
+
+    notes = _provider(FakeClient(answer, answer, answer)).describe_slides(frames, "en")
+    assert len(notes) == 5
+
+
+# rephrase, weak spots, explain
+
+
+def test_rephrase_moves_the_correct_answer_away_from_its_old_position():
+    original = QuestionToRephrase(
+        question_id=uuid4(),
+        question_text="Why does L2 punish outliers?",
+        options=[
+            "Squares errors",
+            "Absolute errors",
+            "Ignores errors",
+            "Counts errors",
+        ],
+        correct_option_index=0,
+        explanation="Squares.",
+        topic_tag="L2 loss",
+        answer_timestamp_sec=1600.0,
+    )
+    answer = {
+        "question_text": "A prediction is off by 4. Which loss adds 16 for it?",
+        "options": ["The L2 loss", "The L1 loss", "Hinge loss", "Zero-one loss"],
+        "correct_option_index": 0,  # the model ignored the requested position
+        "explanation": "4 squared is 16.",
+    }
+    client = FakeClient(_response(json.dumps(answer)))
+
+    rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
+
+    assert rephrased.correct_option_index != original.correct_option_index
+    assert rephrased.options[rephrased.correct_option_index] == "The L2 loss"
+    assert sorted(rephrased.options) == sorted(answer["options"])
+    prompt = client.calls[0]["messages"][0]["content"][0]["text"]
+    assert "Why does L2 punish outliers?" in prompt
+    assert "Correct: A) Squares errors" in prompt
+
+
+def test_rephrase_repeating_the_original_triggers_a_repair():
+    original = QuestionToRephrase(
+        question_id=uuid4(),
+        question_text="What is L1?",
+        options=["Abs", "Square", "Cube", "Log"],
+        correct_option_index=1,
+        explanation="",
+        topic_tag="L1",
+        answer_timestamp_sec=1700.0,
+        previous_rephrasings=("Which loss uses absolute values?",),
+    )
+    same = {
+        "question_text": "What is L1?",
+        "options": ["a", "b", "c", "d"],
+        "correct_option_index": 0,
+    }
+    fresh = {
+        "question_text": "Which formula defines the L1 loss?",
+        "options": ["Sum of |y - f(x)|", "Sum of squares", "Max error", "Mean label"],
+        "correct_option_index": 0,
+        "explanation": "L1 sums absolute differences.",
+    }
+    client = FakeClient(_response(json.dumps(same)), _response(json.dumps(fresh)))
+    rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
+    assert rephrased.question_text == fresh["question_text"]
+    assert (
+        "repeats the original" in client.calls[1]["messages"][2]["content"][0]["text"]
+    )
+
+
+def test_weak_spot_questions_respect_count_window_and_seen_questions():
+    answer = {
+        "questions": [
+            _question(),
+            _question(question_text="Seen before?"),
+            _question(question_text="Outside?", answer_timestamp_sec=10.0),
+            _question(question_text="Third valid?", answer_timestamp_sec=1700.0),
+            _question(question_text="Fourth valid?", answer_timestamp_sec=1710.0),
+        ]
+    }
+    client = FakeClient(_response(json.dumps(answer)))
+    context = _lecture_context(
+        focus_topics=("L1 vs L2 loss",), avoid_questions=("Seen before?",)
+    )
+
+    drafts = _provider(client).weak_spot_questions(context, 3, "en")
+
+    assert [d.question_text for d in drafts] == [
+        _question()["question_text"],
+        "Third valid?",
+        "Fourth valid?",
+    ]
+    prompt = client.calls[0]["messages"][0]["content"][0]["text"]
+    assert "The student struggled with: L1 vs L2 loss." in prompt
+    assert "- Seen before?" in prompt
+
+
+def test_explain_sends_context_frame_and_history_in_the_users_language():
+    client = FakeClient(_response("Die L2-Verlustfunktion quadriert Fehler."))
+    frame = FrameImage(data=b"\x89PNG\r\n\x1a\nfake", format="png")
+    history = [
+        ChatMessage("assistant", "The lecturer compared L1 and L2."),
+        ChatMessage("user", "Warum quadriert man?"),
+    ]
+
+    reply = _provider(client).explain(_lecture_context(), history, frame, "de")
+
+    assert reply == "Die L2-Verlustfunktion quadriert Fehler."
+    request = client.calls[0]
+    assert "German" in request["system"][0]["text"]
+    assert "temperature" not in request["inferenceConfig"]
+    messages = request["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+    first = messages[0]["content"]
+    assert "[1600.0-1610.0] The L2 loss squares each difference." in first[0]["text"]
+    assert first[1] == {"image": {"format": "png", "source": {"bytes": frame.data}}}
+    assert first[2]["text"] == bedrock.prompts.explain_initial_request()
+    assert messages[2]["content"] == [{"text": "Warum quadriert man?"}]
+
+
+def test_explain_retries_an_empty_answer_once():
+    client = FakeClient(_response(" "), _response("Now an answer."))
+    assert (
+        _provider(client).explain(_lecture_context(), [], None, "en")
+        == "Now an answer."
+    )
+    with pytest.raises(AIProviderError, match="empty explanation"):
+        _provider(FakeClient(_response(""), _response(""))).explain(
+            _lecture_context(), [], None, "en"
+        )
+
+
+def test_build_conversation_alternates_roles_and_ends_with_the_user():
+    context: list[dict[str, Any]] = [{"text": "CONTEXT"}]
+    conversation = build_conversation(
+        context,
+        [
+            ChatMessage("user", "First question"),
+            ChatMessage("user", "  "),
+            ChatMessage("assistant", "Answer"),
+            ChatMessage("assistant", "More"),
+        ],
+    )
+    assert [m["role"] for m in conversation] == ["user", "assistant", "user"]
+    assert conversation[0]["content"] == [
+        {"text": "CONTEXT"},
+        {"text": "First question"},
+    ]
+    assert conversation[1]["content"] == [{"text": "Answer"}, {"text": "More"}]
+    assert conversation[2]["content"] == [{"text": "Please go on."}]
+
+
+def test_provider_is_safe_to_share_between_threads():
+    valid = {"questions": [_question(), _question(question_text="B?")]}
+    make: Callable[[dict[str, Any]], dict[str, Any]] = lambda request: _response(
+        json.dumps(valid)
+    )
+    client = FakeClient(*[make] * 8)
+    provider = _provider(client)
+    results: list[int] = []
+    threads = [
+        threading.Thread(
+            target=lambda: results.append(len(provider.plan_chunk(_chunk()).questions))
+        )
+        for _ in range(8)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [2] * 8
+
+
+def test_oversized_frames_are_shrunk_or_left_out(monkeypatch: pytest.MonkeyPatch):
+    big = FrameImage(data=b"\x89PNG\r\n\x1a\n" + b"\x00" * 4_000_000, format="png")
+    monkeypatch.setattr(bedrock, "shrink_image", lambda data: b"\xff\xd8small")
+    assert bedrock.image_block(big) == {
+        "image": {"format": "jpeg", "source": {"bytes": b"\xff\xd8small"}}
+    }
+
+    def fail(data: bytes) -> bytes:
+        raise bedrock.MediaError("The image could not be resized.")
+
+    monkeypatch.setattr(bedrock, "shrink_image", fail)
+    client = FakeClient(_response("Explained without the frame."))
+    reply = _provider(client).explain(_lecture_context(), [], big, "en")
+    assert reply == "Explained without the frame."
+    first = client.calls[0]["messages"][0]["content"]
+    assert not any("image" in block for block in first)
+
+
+def test_correct_answers_are_spread_over_all_positions():
+    # Models tend to put every correct answer first.
+    answer = {
+        "questions": [
+            _question(
+                question_text=f"Question {index}?", answer_timestamp_sec=1600.0 + index
+            )
+            for index in range(8)
+        ]
+    }
+    plan = _provider(FakeClient(_response(json.dumps(answer)))).plan_chunk(
+        _chunk(min_questions=6, max_questions=8)
+    )
+    positions = [q.correct_option_index for q in plan.questions]
+    assert sorted(positions) == [0, 0, 1, 1, 2, 2, 3, 3]
+    for question in plan.questions:
+        assert (
+            question.options[question.correct_option_index]
+            == "It squares each difference"
+        )
+        assert sorted(question.options) == sorted(_question()["options"])
