@@ -428,10 +428,9 @@ export function LectureSummary({
                           Review answers
                         </Button>
                         <Button
-                          variant={mistakes.length > 0 ? "outline" : "default"}
                           size="lg"
                           onClick={() => setView("practice")}
-                          className="flex-auto px-3"
+                          className="flex-auto bg-wrong px-3 text-wrong-foreground hover:bg-wrong/80"
                         >
                           <Sparkles aria-hidden="true" />
                           Practice weak areas
