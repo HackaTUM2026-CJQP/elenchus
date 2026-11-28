@@ -12,7 +12,7 @@ export default defineContentScript({
       position: "inline",
       anchor: "body",
 
-      onMount: (container, shadow) => {
+      onMount: (container) => {
         const root = createRoot(container);
 
         root.render(
