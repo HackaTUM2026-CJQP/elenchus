@@ -1,5 +1,5 @@
-"""Mock transcriber (``MOCK_AWS=true``): the mock lecture's sentences for the
-audio range described by ``MockMediaSource``, in recording time."""
+"""Mock transcriber (`MOCK_AWS=true`): the mock lecture's sentences for the
+audio range described by `MockMediaSource`, in recording time."""
 
 from pathlib import Path
 

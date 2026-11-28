@@ -1,14 +1,14 @@
-"""Helpers shared by the feature routers (``app/<tag>/router.py``).
+"""Helpers shared by the feature routers (`app/<tag>/router.py`).
 
-Every route's function name becomes its operation ID (``<tag>.<camelCase>``,
-see ``app.main.generate_unique_openapi_id``), which the generated Hey API
+Every route's function name becomes its operation ID (`<tag>.<camelCase>`,
+see `app.main.generate_unique_openapi_id`), which the generated Hey API
 clients use, so renaming one is an API change.
 """
 
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import Path
+from fastapi import Path, status
 from psycopg import Connection
 from psycopg.rows import DictRow
 
@@ -20,16 +20,16 @@ StreamId = Annotated[
 ]
 
 _ERROR_DESCRIPTIONS = {
-    400: "Invalid input",
-    404: "Not found",
-    409: "Not possible in the current state",
-    413: "Upload too large",
-    502: "TUM Live or the AI provider failed",
+    status.HTTP_400_BAD_REQUEST: "Invalid input",
+    status.HTTP_404_NOT_FOUND: "Not found",
+    status.HTTP_409_CONFLICT: "Not possible in the current state",
+    status.HTTP_413_CONTENT_TOO_LARGE: "Upload too large",
+    status.HTTP_502_BAD_GATEWAY: "TUM Live or the AI provider failed",
 }
 
 
 def error_responses(*codes: int) -> dict[int | str, dict[str, Any]]:
-    """OpenAPI entries for the ``{"detail": ...}`` errors a route can return."""
+    """OpenAPI entries for the `{"detail": ...}` errors a route can return."""
     return {
         code: {"model": ErrorOut, "description": _ERROR_DESCRIPTIONS[code]}
         for code in codes

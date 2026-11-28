@@ -1,6 +1,6 @@
-"""App configuration, read from environment variables and ``backend/.env``.
+"""App configuration, read from environment variables and `backend/.env`.
 
-Environment variables take precedence over ``backend/.env``, which in turn
+Environment variables take precedence over `backend/.env`, which in turn
 overrides the defaults below. The file is located relative to this module, so
 the API, scripts, Alembic and tests read the same configuration from any
 working directory.
@@ -127,9 +127,9 @@ class Settings(BaseSettings):
         return _default_aws_credentials_found()
 
     def aws_client_kwargs(self) -> dict[str, str]:
-        """Keyword arguments for ``boto3.client(...)``: the region, plus the keys
-        from the settings when they are set (keys in ``backend/.env`` never reach
-        ``os.environ``, so boto3 can't find them on its own)."""
+        """Keyword arguments for `boto3.client(...)`: the region, plus the keys
+        from the settings when they are set (keys in `backend/.env` never reach
+        `os.environ`, so boto3 can't find them on its own)."""
         kwargs = {"region_name": self.aws_region}
         if self.aws_access_key_id and self.aws_secret_access_key:
             kwargs["aws_access_key_id"] = self.aws_access_key_id

@@ -77,7 +77,7 @@ def watch_payload(
     is_private: bool = False,
     live_now: bool = False,
 ) -> dict[str, Any]:
-    """A ``/watch`` response as TUM Live sends it (fields we don't use included)."""
+    """A `/watch` response as TUM Live sends it (fields we don't use included)."""
     stream: dict[str, Any] = {
         "id": stream_id,
         "name": "",
@@ -145,8 +145,8 @@ def watch_75078(**overrides: Any) -> dict[str, Any]:
 
 
 def hls_playlists(base_url: str, total_sec: float) -> dict[str, str]:
-    """A master playlist at ``base_url`` and its media playlist summing to
-    ``total_sec`` (keyed by URL without query)."""
+    """A master playlist at `base_url` and its media playlist summing to
+    `total_sec` (keyed by URL without query)."""
     root = base_url.split("?", 1)[0]
     variant = root.rsplit("/", 1)[0] + "/chunklist_720p.m3u8"
     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:10"]

@@ -1,19 +1,19 @@
-"""Amazon Transcribe via S3 (``TRANSCRIPTION_PROVIDER=aws``, mission 3.4.3).
+"""Amazon Transcribe via S3 (`TRANSCRIPTION_PROVIDER=aws`, mission 3.4.3).
 
 Per chunk:
 
-1. Make sure the bucket exists (``head_bucket``; on 404 ``create_bucket`` in
-   eu-central-1, ``BucketAlreadyOwnedByYou`` counts as success), once per
+1. Make sure the bucket exists (`head_bucket`; on 404 `create_bucket` in
+   eu-central-1, `BucketAlreadyOwnedByYou` counts as success), once per
    process.
-2. Upload the audio to ``s3://<bucket>/team01-media/<uuid10>/audio.mp3``.
-3. Start ``team01-transcribe-<tum_stream_id>-<uuid10>``: the first chunk with
-   ``IdentifyLanguage`` restricted to de-DE/en-US, later chunks with the known
-   ``LanguageCode``. The transcript JSON goes to the same ``team01-media``
+2. Upload the audio to `s3://<bucket>/team01-media/<uuid10>/audio.mp3`.
+3. Start `team01-transcribe-<tum_stream_id>-<uuid10>`: the first chunk with
+   `IdentifyLanguage` restricted to de-DE/en-US, later chunks with the known
+   `LanguageCode`. The transcript JSON goes to the same `team01-media`
    prefix.
 4. Poll until the job completes, fails or the deadline passes.
-5. Parse the word-level ``items`` (pronunciations with times, punctuation
+5. Parse the word-level `items` (pronunciations with times, punctuation
    attached to the word before) into sentence segments in recording time.
-6. Always, in ``finally``: delete the S3 objects and the job, so nothing of
+6. Always, in `finally`: delete the S3 objects and the job, so nothing of
    ours lingers in the account another team shares.
 
 The same uuid names the S3 prefix and the job, so leftovers can be matched.
@@ -91,7 +91,7 @@ def write_check_key(token: str) -> str:
 
 
 def to_language(code: str | None) -> Language:
-    """``de-DE`` -> ``de``; anything else counts as English."""
+    """`de-DE` -> `de`; anything else counts as English."""
     return "de" if (code or "").lower().startswith("de") else "en"
 
 
@@ -99,7 +99,7 @@ def parse_transcript(
     document: Mapping[str, Any], *, offset_sec: float = 0.0
 ) -> list[TranscriptSegment]:
     """Sentence segments from an Amazon Transcribe result document, shifted by
-    ``offset_sec``. Punctuation items carry no times; they attach to the word
+    `offset_sec`. Punctuation items carry no times; they attach to the word
     before them."""
     results = document.get("results")
     items = results.get("items") if isinstance(results, Mapping) else None

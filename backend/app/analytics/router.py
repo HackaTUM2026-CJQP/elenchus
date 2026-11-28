@@ -2,8 +2,8 @@
 
 Accuracy is correct / answered: skipped attempts count as skipped, not as
 wrong. A question needs attention when it is active, has at least
-``MIN_ANSWERED_FOR_ATTENTION`` answered attempts and an accuracy below
-``ATTENTION_ACCURACY``.
+`MIN_ANSWERED_FOR_ATTENTION` answered attempts and an accuracy below
+`ATTENTION_ACCURACY`.
 """
 
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 from psycopg import Connection
 from psycopg.rows import DictRow
 
@@ -56,14 +56,14 @@ ORDER BY q.answer_timestamp_sec, q.created_at
 
 @router.post(
     "/questions/{question_id}/attempts",
-    status_code=201,
-    responses=error_responses(404),
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
 )
 def submit_attempt(
     question_id: UUID, body: AttemptCreate, db: DbConn
 ) -> AttemptRecorded:
     """Count a student's first attempt at a question, anonymously."""
-    # Later attempts of the same install are ignored. ``is_correct`` records the
+    # Later attempts of the same install are ignored. `is_correct` records the
     # answer key at the time of the attempt; the statistics compare the selected
     # option with the current key instead, so a corrected answer key re-scores
     # earlier attempts and accuracy always agrees with the option histogram.
@@ -98,7 +98,10 @@ def submit_attempt(
     return AttemptRecorded(recorded=inserted is not None)
 
 
-@router.get("/lectures/{tum_stream_id}/analytics", responses=error_responses(404))
+@router.get(
+    "/lectures/{tum_stream_id}/analytics",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
 def get_lecture_analytics(tum_stream_id: StreamId, db: DbConn) -> AnalyticsOut:
     """Accuracy, option distribution, rewatch and skip rates, hard topics."""
     counts = [
@@ -165,7 +168,7 @@ def question_stats(
     conn: Connection[DictRow], lecture_id: UUID
 ) -> dict[UUID, QuestionStats]:
     """Statistics of every question of a lecture, keyed by question ID (the
-    question list of the ``questions`` feature shows them)."""
+    question list of the `questions` feature shows them)."""
     return {
         row["id"]: _Counts(row).stats()
         for row in conn.execute(_STATS_SQL, (lecture_id,)).fetchall()

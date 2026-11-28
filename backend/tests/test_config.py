@@ -30,7 +30,7 @@ def no_aws(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def make_settings(**values: object) -> Settings:
-    """Settings from the arguments only, never from ``backend/.env``."""
+    """Settings from the arguments only, never from `backend/.env`."""
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
 
 

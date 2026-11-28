@@ -45,7 +45,7 @@ def language_name(language: Language) -> str:
 def format_transcript(
     segments: Sequence[TranscriptSegment], max_chars: int = MAX_TRANSCRIPT_CHARS
 ) -> str:
-    """``[start-end] text`` lines; an overly long transcript keeps evenly
+    """`[start-end] text` lines; an overly long transcript keeps evenly
     spaced lines so every part of it stays represented."""
     lines = [
         f"[{segment.start_sec:.1f}-{segment.end_sec:.1f}] {segment.text}"
