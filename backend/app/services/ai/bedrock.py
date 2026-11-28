@@ -199,16 +199,12 @@ class Reply:
     def truncated(self) -> bool:
         return self.stop_reason == "max_tokens"
 
-    def tool_input(self, name: str) -> dict[str, Any] | None:
-        """The input of the first call of tool `name`, if there is one."""
+    def tool_call(self, name: str) -> dict[str, Any] | None:
+        """The first call of tool `name` (its `toolUse` block), if any."""
         for block in self.content:
             use = block.get("toolUse")
-            if (
-                isinstance(use, dict)
-                and use.get("name") == name
-                and isinstance(use.get("input"), dict)
-            ):
-                return use["input"]
+            if isinstance(use, dict) and use.get("name") == name:
+                return use
         return None
 
 
@@ -653,10 +649,12 @@ def structured_answer(reply: Reply, output: StructuredOutput) -> dict[str, Any]:
     """The answer object: the JSON text of native structured output, or the
     input of the forced tool call."""
     if not supports_native_output(reply.model_id):
-        answer = reply.tool_input(output.name)
-        if answer is None:
+        call = reply.tool_call(output.name)
+        if call is None:
             raise _Unusable(f"the answer did not call the {output.name} tool")
-        return answer
+        if not isinstance(call.get("input"), dict):
+            raise _Unusable(f"the {output.name} tool input is not an object")
+        return call["input"]
     try:
         answer = json.loads(reply.text)
     except json.JSONDecodeError as error:
@@ -675,8 +673,12 @@ def repair_turns(
     """The failed answer and the feedback on it, as plain text turns, so the
     repair can go to either model (a tool call in the history would need a
     tool config, which the request for native output doesn't have)."""
-    answer = reply.tool_input(output.name)
-    text = json.dumps(answer, ensure_ascii=False) if answer is not None else reply.text
+    call = reply.tool_call(output.name)
+    text = (
+        json.dumps(call.get("input"), ensure_ascii=False)
+        if call is not None
+        else reply.text
+    )
     return [
         {"role": "assistant", "content": [{"text": text or "(empty answer)"}]},
         {"role": "user", "content": [{"text": feedback}]},

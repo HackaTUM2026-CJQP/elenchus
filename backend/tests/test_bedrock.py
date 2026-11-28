@@ -477,6 +477,30 @@ def test_nova_repair_sends_the_failed_tool_call_back_as_text():
     assert "Answer again with the complete, corrected result." in feedback
 
 
+def test_nova_repair_echoes_a_tool_input_that_is_not_an_object():
+    valid = {"questions": [_question(), _question(question_text="Second?")]}
+    stringified = _tool_response('{"questions": []}', name="chunk_plan")  # type: ignore[arg-type]
+    client = FakeClient(stringified, _answer(valid))
+
+    _provider(client, models=(NOVA,)).plan_chunk(_chunk())
+
+    repair = client.calls[1]
+    assert repair["messages"][1]["content"] == [{"text": '"{\\"questions\\": []}"'}]
+    assert "chunk_plan tool input is not an object" in _feedback(repair)
+
+
+def test_slide_frame_numbers_reject_booleans():
+    frames = [Keyframe(10.0, b"\xff\xd8a"), Keyframe(20.0, b"\xff\xd8b")]
+    answer = {
+        "frames": [
+            {"frame": True, "is_slide": True, "markdown": "### Bool"},
+            {"frame": 2, "is_slide": True, "markdown": "### Two"},
+        ]
+    }
+    notes = _provider(FakeClient(_answer(answer))).describe_slides(frames, "en")
+    assert notes == [SlideNote(20.0, "### Two")]
+
+
 def test_nova_repair_after_a_text_answer_instead_of_a_tool_call():
     valid = {"questions": [_question(), _question(question_text="Second?")]}
     client = FakeClient(_response("Here are the questions: ..."), _answer(valid))

@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     aws_secret_access_key: str | None = Field(default=None, repr=False)
     aws_session_token: str | None = Field(default=None, repr=False)
     s3_bucket_name: str = "team01-tumlive-quiz-405780148883"
+    # A Claude model here gets Bedrock's native structured output
+    # (`outputConfig`), so pick one that supports it; any other model is forced
+    # to call a tool with the schema instead (see app/services/ai/bedrock.py).
     bedrock_model_id: str = "eu.anthropic.claude-haiku-5-5"
     bedrock_fallback_model_id: str = "eu.amazon.nova-pro-v1:0"
 

@@ -245,6 +245,14 @@ class FrameNoteDraft(_Draft):
     """False for the lecturer, the room, a blank screen or an empty desktop."""
     markdown: str = ""
 
+    @field_validator("frame", mode="before")
+    @classmethod
+    def _not_a_bool(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            # Pydantic turns only ValueError into a validation error.
+            raise ValueError("frame must be a frame number")  # noqa: TRY004
+        return value
+
 
 class FrameNotes(_Draft):
     """Notes for a batch of frames, one entry per frame."""
