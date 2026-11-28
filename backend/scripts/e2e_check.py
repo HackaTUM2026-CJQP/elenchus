@@ -5,7 +5,7 @@ For every given lecture (default: the demo lecture 54307) it calls
 the endpoints the dashboard and the extension use and checks the HTTP status
 and the response shape of `.overnight/api-contract.md`:
 
-- `GET /api/lectures` and `GET .../quiz-data`;
+- `GET /api/lectures`, `GET /api/courses` and `GET .../quiz-data`;
 - `POST .../attempts` twice with one `dedup_key` (`recorded` true, then
   false) and `GET .../analytics`;
 - `PATCH /api/questions/{id}` toggling `is_verified_by_lecturer` and back;
@@ -69,7 +69,9 @@ COURSE: Shape = {
     "name": (str,),
     "year": INT_OR_NULL,
     "term": STR_OR_NULL,
+    "allowed_for_processing": (bool,),
 }
+COURSE_OVERVIEW: Shape = COURSE | {"lecture_count": (int,)}
 LECTURE_SUMMARY: Shape = {
     "lecture_id": (str,),
     "tum_stream_id": (int,),
@@ -595,6 +597,30 @@ def run(base_url: str, streams: list[int], *, verbose: bool) -> int:
             return f"{len(data)} lectures"
 
         checker.check("GET /api/lectures", list_lectures)
+
+        def list_courses() -> str:
+            data = checker.call("GET", "/api/courses", status=200)
+            expect(isinstance(data, list), "GET /api/courses must return a list")
+            for item in data:
+                expect_shape(item, COURSE_OVERVIEW, "course")
+            enabled = [item["allowed_for_processing"] for item in data]
+            expect(enabled == sorted(enabled, reverse=True), "enabled courses first")
+            for stream in streams:
+                course = next(
+                    (
+                        lecture["course"]
+                        for lecture in lectures
+                        if lecture["tum_stream_id"] == stream
+                    ),
+                    None,
+                )
+                expect(
+                    course is None or course["allowed_for_processing"],
+                    f"lecture {stream}: its course has quizzes turned off",
+                )
+            return f"{len(data)} courses, {sum(enabled)} enabled"
+
+        checker.check("GET /api/courses", list_courses)
 
         def ingest_rejects_foreign_host() -> str:
             body = {

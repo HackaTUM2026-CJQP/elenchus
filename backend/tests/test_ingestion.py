@@ -251,7 +251,8 @@ class TestStateTransitions:
         data = quiz_data(client)
         assert data["status"] == "failed"
         assert (
-            "https://edge.live.rbg.tum.de/vod/WiSe24ItP/55140/" in data["error_message"]
+            "https://edge.live.rbg.tum.de/vod/55140/STREAM_VERSION_COMBINED/"
+            in data["error_message"]
         )
         assert "?<redacted>" in data["error_message"]
         for leaked in ("signed-test-token", "jwt="):

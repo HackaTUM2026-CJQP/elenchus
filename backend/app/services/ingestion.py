@@ -65,6 +65,7 @@ from app.services.ai.base import (
 )
 from app.services.context import MAX_UPLOADED_TEXT_CHARS, truncate
 from app.services.errors import (
+    BadRequestError,
     CourseNotEnabledError,
     NotFoundError,
     UpstreamError,
@@ -210,6 +211,8 @@ def ingest(
         known = _find_lecture(ref.tum_stream_id)
         if known is not None and not known["allowed_for_processing"]:
             raise course_not_enabled(known["course_name"])
+        if known is not None and viewer is not None:
+            _check_viewer_playlists(viewer, known["course_slug"], ref.tum_stream_id)
         if known is not None and known["status"] != "failed":
             if known["course_slug"].casefold() != ref.course_slug.casefold():
                 try:
@@ -220,12 +223,31 @@ def ingest(
                 _refresh_playlists(ref.tum_stream_id, viewer)
             return _outcome(known, already_known=True, started=False)
         metadata, failure = _resolve(ref, has_viewer_playlists=viewer is not None)
+        if viewer is not None:
+            # Without metadata (a login-only recording), TUM Live has still
+            # confirmed the slug: it answers 400 for another course's slug
+            # before it checks who may watch.
+            slug = metadata.course_slug if metadata else ref.course_slug
+            _check_viewer_playlists(viewer, slug, ref.tum_stream_id)
         outcome = _store_and_claim(ref, metadata, failure, hints)
     if isinstance(outcome, CourseNotEnabledError):
         raise outcome
     if outcome.started:
         _submit(outcome.tum_stream_id, outcome.lecture_id, viewer)
     return outcome
+
+
+def _check_viewer_playlists(
+    playlists: ViewPlaylists, course_slug: str, tum_stream_id: int
+) -> None:
+    """Refuse playlists a client sent for another recording: the approval is
+    per course, so a lecture of an approved course must not bring in the
+    audio or slides of another one."""
+    if not playlists.belong_to(course_slug, tum_stream_id):
+        raise BadRequestError(
+            "The playlist links don't belong to this recording. Reload the "
+            "TUM Live page and try again."
+        )
 
 
 def _find_lecture(tum_stream_id: int) -> dict[str, Any] | None:
@@ -443,17 +465,19 @@ def stop() -> None:
         _held_playlists.clear()
 
 
-def resume_unfinished_lectures() -> int:
-    """Queue every lecture of an approved course stuck in a processing state;
-    returns how many."""
+def resume_unfinished_lectures(course_id: int | None = None) -> int:
+    """Queue every lecture of an approved course (or only of `course_id`)
+    stuck in a processing state; returns how many. Runs at startup and when a
+    lecturer turns a course's quizzes back on."""
     try:
         with pool.connection() as conn:
             rows = conn.execute(
                 "SELECT l.id, l.tum_stream_id FROM lectures l "
                 "JOIN courses c ON c.id = l.course_id "
                 "WHERE l.status = ANY(%s) AND c.allowed_for_processing "
+                "AND (%s::bigint IS NULL OR c.id = %s::bigint) "
                 "ORDER BY l.status = 'first_chunk_ready', l.created_at",
-                (list(UNFINISHED_STATUSES),),
+                (list(UNFINISHED_STATUSES), course_id, course_id),
             ).fetchall()
     except psycopg.Error as error:
         logger.error("Could not look for unfinished lectures: %s", error)

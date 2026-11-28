@@ -47,5 +47,7 @@ The backend needs the signed `playlistUrl`s to download a lecture's audio and sl
 
 - The backend uses the URLs only in memory while it processes that lecture. It never stores them in the database, never logs them, removes the `jwt` parameter from any error message, and sends them nowhere else.
 - The backend accepts only `https` URLs on TUM Live hosts (`live.rbg.tum.de`, `tum.live` and their subdomains), so a crafted URL can't make it fetch anything else.
+- It also accepts only playlists of the recording itself: their signed path starts with `/vod/<stream ID>/` (for example `/vod/76593/STREAM_VERSION_COMBINED/playlist.m3u8`) or, for older recordings, `/vod/<course slug>_<date><view>.mp4/`. Only courses whose lecturer approved processing are processed, so another course's playlist must not ride along.
+- The watch endpoint checks the slug before access (gocast `apiv2/server/authorization.go`): a wrong slug is 400 even anonymously, so a 401/403 for an anonymous request confirms the slug belongs to the stream's course.
 - If processing outlives the token, the next ingest call from a student brings a fresh URL.
 - Cookies, the session and `downloads[].url` never leave the browser.

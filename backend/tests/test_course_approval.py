@@ -257,10 +257,39 @@ class TestTurningQuizzesOff:
     ) -> None:
         insert_lecture(db, 8, slug="off", status="pending", allowed=False)
         insert_lecture(db, 9, slug="on", status="pending", allowed=True)
-        ingestion.stop()
-        ingestion.start()
-        assert not ingestion.is_active(8)
+        # What the startup does; counted before any job runs.
         assert ingestion.resume_unfinished_lectures() == 1
+        assert not ingestion.is_active(8)
+
+    def test_turning_quizzes_on_again_resumes_unfinished_lectures(
+        self,
+        client: TestClient,
+        db: Connection[DictRow],
+        other_course: FakeTumLive,
+        transcriber: RecordingTranscriber,
+    ) -> None:
+        # Left unfinished while the course was off (the startup skipped it).
+        insert_lecture(
+            db,
+            OTHER_STREAM,
+            slug=OTHER_SLUG,
+            course_name=OTHER_NAME,
+            status="processing_first_chunk",
+            allowed=False,
+            duration_sec=3600,
+            speech=(0, 3600),
+        )
+        assert ingestion.resume_unfinished_lectures() == 0
+        course_id = db.execute(
+            "SELECT id FROM courses WHERE slug = %s", (OTHER_SLUG,)
+        ).fetchone()
+        assert course_id is not None
+
+        set_allowed(client, course_id["id"], True)
+        wait_until_idle()
+        lecture = lecture_row(OTHER_STREAM)
+        assert lecture is not None and lecture["status"] == "completed"
+        assert transcriber.calls
 
 
 class TestCoursesApi:
@@ -297,5 +326,10 @@ class TestCoursesApi:
             "/api/courses/999999", json={"allowed_for_processing": True}
         )
         assert missing.status_code == 404
+        for invalid_id in ("0", str(2**63)):
+            out_of_range = client.patch(
+                f"/api/courses/{invalid_id}", json={"allowed_for_processing": True}
+            )
+            assert out_of_range.status_code == 422, invalid_id
         invalid = client.patch(f"/api/courses/{course_id}", json={})
         assert invalid.status_code == 422

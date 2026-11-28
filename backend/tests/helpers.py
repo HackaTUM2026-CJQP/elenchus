@@ -82,9 +82,11 @@ def approve_itp_course(conn: Connection[DictRow]) -> None:
 
 
 def playlist_url(slug: str, stream_id: int, kind: str) -> str:
-    """A playlist URL shaped like TUM Live's, signed with a fake token."""
+    """A playlist URL shaped like TUM Live's (`/vod/<stream ID>/...`), signed
+    with a fake token. `slug` names the course, which this shape leaves out."""
+    del slug
     return (
-        f"https://edge.live.rbg.tum.de/vod/{slug}/{stream_id}/{kind.lower()}/"
+        f"https://edge.live.rbg.tum.de/vod/{stream_id}/STREAM_VERSION_{kind}/"
         "playlist.m3u8?jwt=signed-test-token"
     )
 
