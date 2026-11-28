@@ -1,100 +1,57 @@
 import { ACCURACY_BANDS, accuracyBand } from "@/lib/accuracy";
 import type { AnalyticsOut } from "@/lib/api-client";
-import { formatPercent, pluralize } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-function StatTile({
-  label,
-  value,
-  caption,
-  aside,
-}: {
-  label: string;
-  value: string;
-  caption: string;
-  aside?: React.ReactNode;
-}) {
+function Figure({ children }: { children: React.ReactNode }) {
   return (
-    <div className="row-span-3 grid grid-rows-subgrid gap-1 rounded-xl border bg-card p-4 shadow-xs dark:shadow-none">
-      <dt className="text-caption font-medium text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="text-[1.75rem] leading-9 font-semibold tracking-tight">
-          {value}
-        </span>
-        {aside}
-      </dd>
-      <dd className="text-caption text-muted-foreground">{caption}</dd>
-    </div>
+    <span className="font-semibold text-foreground tabular-nums">
+      {children}
+    </span>
   );
 }
 
-/** Rates are fractions of all attempts; accuracy excludes skipped ones. */
-function countOf(rate: number | null, total: number): number {
-  return rate === null ? 0 : Math.round(rate * total);
-}
-
+/**
+ * The lecture's key figures as one sentence instead of a row of stat cards:
+ * how many answered, how many got it right, how many rewatched or skipped.
+ */
 export function KpiStrip({ analytics }: { analytics: AnalyticsOut }) {
   const total = analytics.total_attempts;
   const answered = analytics.answered_attempts;
-  const skipped = countOf(analytics.skip_rate, total);
   const band = accuracyBand(analytics.overall_accuracy);
+
+  if (total === 0) {
+    return (
+      <p className="max-w-[70ch] text-lg text-muted-foreground">
+        No student has answered a quiz in this lecture yet. Results appear here
+        as soon as the first students watch it with the extension.
+      </p>
+    );
+  }
 
   return (
     <section aria-label="Key figures">
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 lg:grid-cols-4">
-        <StatTile
-          label="Accuracy"
-          value={formatPercent(analytics.overall_accuracy)}
-          caption={
-            answered > 0
-              ? `Correct of ${pluralize(answered, "answered attempt")}`
-              : "No answers yet"
-          }
-          aside={
-            band && (
-              <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-2.5 rounded-full",
-                    ACCURACY_BANDS[band].fill,
-                  )}
-                />
-                {ACCURACY_BANDS[band].label}
-              </span>
-            )
-          }
-        />
-        <StatTile
-          label="Answered attempts"
-          value={answered.toLocaleString("en-GB")}
-          caption={
-            total > 0
-              ? `Anonymous first attempts, ${skipped} skipped`
-              : "No attempts yet"
-          }
-        />
-        <StatTile
-          label="Rewatch before answer"
-          value={formatPercent(analytics.rewatch_before_answer_rate)}
-          caption={
-            total > 0
-              ? `${countOf(analytics.rewatch_before_answer_rate, total)} of ${total} replayed the part first`
-              : "No attempts yet"
-          }
-        />
-        <StatTile
-          label="Skip rate"
-          value={formatPercent(analytics.skip_rate)}
-          caption={
-            total > 0
-              ? `${skipped} of ${total} skipped the question`
-              : "No attempts yet"
-          }
-        />
-      </dl>
+      <p className="max-w-[70ch] text-lg leading-relaxed text-pretty text-muted-foreground">
+        <Figure>{answered.toLocaleString("en-GB")}</Figure> answers so far.
+        Students got{" "}
+        <span className="inline-flex items-baseline gap-1.5">
+          {band && (
+            <span
+              aria-hidden
+              className={cn(
+                "inline-block size-2.5 translate-y-[-1px] rounded-full",
+                ACCURACY_BANDS[band].fill,
+              )}
+            />
+          )}
+          <Figure>{formatPercent(analytics.overall_accuracy)}</Figure>
+        </span>{" "}
+        right,{" "}
+        <Figure>{formatPercent(analytics.rewatch_before_answer_rate)}</Figure>{" "}
+        rewatched the part before answering and{" "}
+        <Figure>{formatPercent(analytics.skip_rate)}</Figure> skipped the
+        question.
+      </p>
     </section>
   );
 }

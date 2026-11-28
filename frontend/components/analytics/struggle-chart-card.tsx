@@ -36,26 +36,25 @@ export function StruggleChartCard({
     <section
       id="struggle-chart"
       aria-labelledby="struggle-chart-heading"
-      className="flex scroll-mt-20 flex-col gap-5 rounded-xl border bg-card p-4 shadow-xs sm:p-6 dark:shadow-none"
+      className="flex scroll-mt-20 flex-col gap-5"
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 border-b pb-3">
         <div className="flex flex-col gap-1">
           <h2
             id="struggle-chart-heading"
-            className="text-base font-semibold tracking-tight"
+            className="text-[1.0625rem] font-semibold tracking-tight"
           >
-            Where students struggle
+            The lecture, question by question
           </h2>
           <p className="text-caption text-muted-foreground">
-            Share of correct answers per question across the lecture (skips
-            excluded). Bigger dots have more answers; select one to open the
-            question.
+            Each dot is a question at the moment the lecture explains it; the
+            higher, the more students got it right. Select one to open it.
           </p>
         </div>
         <AccuracyLegend />
       </div>
       {points.length === 0 ? (
-        <p className="rounded-lg bg-muted/60 px-4 py-10 text-center text-sm text-muted-foreground">
+        <p className="py-10 text-sm text-muted-foreground">
           The chart appears once the lecture has questions.
         </p>
       ) : (

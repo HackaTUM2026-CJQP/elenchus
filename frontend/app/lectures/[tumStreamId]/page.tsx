@@ -44,18 +44,13 @@ export default async function LecturePage({ params }: LecturePageProps) {
   const { lecture, questions, analytics } = result.data;
 
   return (
-    <div className="flex flex-col gap-8 sm:gap-10">
-      <LectureHeader lecture={lecture} />
-      <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-10 sm:gap-12">
+      <div className="flex flex-col gap-6">
+        <LectureHeader lecture={lecture} />
         <KpiStrip analytics={analytics} />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <StruggleChartCard lecture={lecture} questions={questions} />
-          <NeedsAttention
-            items={analytics.needs_attention}
-            questions={questions}
-          />
-        </div>
       </div>
+      <StruggleChartCard lecture={lecture} questions={questions} />
+      <NeedsAttention items={analytics.needs_attention} questions={questions} />
       <QuestionBrowser lecture={lecture} questions={questions} />
     </div>
   );

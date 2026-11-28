@@ -2,13 +2,9 @@ import Link from "next/link";
 
 import {
   ArrowLeftIcon,
-  ClockIcon,
   ExternalLinkIcon,
-  LanguagesIcon,
-  PlayIcon,
   PlusIcon,
   TriangleAlertIcon,
-  type LucideIcon,
 } from "lucide-react";
 
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -16,7 +12,6 @@ import { LectureStatusBadge } from "@/components/lectures/lecture-status-badge";
 import { ProcessingProgress } from "@/components/lectures/processing-progress";
 import { QuestionFormDialog } from "@/components/questions/question-form-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 
 import type { LectureSummary } from "@/lib/api-client";
@@ -24,25 +19,28 @@ import { formatTerm, formatTimestamp, tumLiveUrl } from "@/lib/format";
 import { isProcessing } from "@/lib/lecture-status";
 import { cn } from "@/lib/utils";
 
-function Chip({
-  icon: Icon,
-  children,
-  title,
-}: {
-  icon: LucideIcon;
-  children: React.ReactNode;
-  title?: string;
-}) {
-  return (
-    <Badge
-      variant="outline"
-      title={title}
-      className="h-6 gap-1.5 px-2 text-muted-foreground"
-    >
-      <Icon data-icon="inline-start" aria-hidden />
-      <span className="text-foreground">{children}</span>
-    </Badge>
-  );
+function formatDuration(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) {
+    return `${minutes} min`;
+  }
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** "2 h 10 min recording in English. The lecture starts at 25:35, …" */
+function describeRecording(lecture: LectureSummary): string {
+  const language = lecture.detected_language === "de" ? "German" : "English";
+  const length =
+    lecture.duration_sec !== null
+      ? `${formatDuration(lecture.duration_sec)} recording in ${language}.`
+      : `Recording in ${language}.`;
+  const start =
+    lecture.speech_start_sec > 0
+      ? ` The lecture starts at ${formatTimestamp(lecture.speech_start_sec)}; quizzes skip the silence before it.`
+      : "";
+  return length + start;
 }
 
 export function LectureHeader({ lecture }: { lecture: LectureSummary }) {
@@ -61,33 +59,23 @@ export function LectureHeader({ lecture }: { lecture: LectureSummary }) {
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-8">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-sm font-medium text-muted-foreground">
-              {lecture.course.name}
-              {term && <span className="font-normal"> · {term}</span>}
+            <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
+              <span className="font-medium">{lecture.course.name}</span>
+              {term && <span>{term}</span>}
             </p>
             <h1 className="text-2xl font-semibold tracking-tight text-balance break-words sm:text-[1.75rem] sm:leading-9">
               {lecture.title}
             </h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <LectureStatusBadge status={lecture.status} className="h-6 px-2" />
-            <Chip icon={LanguagesIcon} title="Detected lecture language">
-              {lecture.detected_language === "de" ? "German" : "English"}
-            </Chip>
-            {lecture.duration_sec !== null && (
-              <Chip icon={ClockIcon} title="Length of the recording">
-                {formatTimestamp(lecture.duration_sec)}
-              </Chip>
-            )}
-            {lecture.speech_start_sec > 0 && (
-              <Chip
-                icon={PlayIcon}
-                title="Dead air before the lecture is skipped"
-              >
-                Starts at {formatTimestamp(lecture.speech_start_sec)}
-              </Chip>
-            )}
-          </div>
+          <p className="max-w-[70ch] text-sm text-muted-foreground">
+            {describeRecording(lecture)}
+          </p>
+          {lecture.status !== "completed" && (
+            <LectureStatusBadge
+              status={lecture.status}
+              className="h-6 w-fit px-2"
+            />
+          )}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">

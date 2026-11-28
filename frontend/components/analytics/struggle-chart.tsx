@@ -82,7 +82,7 @@ function PointTooltip({
               {formatPercent(point.accuracy)}
             </span>
             <span className="text-caption text-muted-foreground">
-              correct · {pluralize(point.answers, "answer")}
+              correct of {pluralize(point.answers, "answer")}
             </span>
           </>
         ) : (
@@ -91,9 +91,9 @@ function PointTooltip({
       </p>
       <p className="mt-1 line-clamp-2 text-sm">{point.text}</p>
       <p className="mt-1 text-caption text-muted-foreground">
-        <span className="tabular-nums">{formatTimestamp(point.time)}</span> ·{" "}
+        At <span className="tabular-nums">{formatTimestamp(point.time)}</span>,{" "}
         {point.topic}
-        {!point.active && " · Hidden"}
+        {!point.active && ". Hidden from students"}
       </p>
     </div>
   );

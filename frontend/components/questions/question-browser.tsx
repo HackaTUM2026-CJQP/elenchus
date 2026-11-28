@@ -182,8 +182,9 @@ function QuestionRow({
             <span className="truncate">
               {humanizeTopic(question.topic_tag)}
             </span>
-            <span aria-hidden>·</span>
-            <QuestionSource source={question.source} short />
+            {question.source === "lecturer" && (
+              <QuestionSource source={question.source} short />
+            )}
           </p>
         </div>
 
@@ -296,13 +297,13 @@ export function QuestionBrowser({
       <div className="flex flex-col gap-1">
         <h2
           id="questions-heading"
-          className="text-lg font-semibold tracking-tight"
+          className="text-[1.0625rem] font-semibold tracking-tight"
         >
           Questions
         </h2>
         <p className="text-caption text-muted-foreground">
-          {pluralize(items.length, "question")} · {shown} shown to students ·{" "}
-          {verified} verified
+          {pluralize(items.length, "question")}. {shown} shown to students,{" "}
+          {verified} verified by you.
         </p>
       </div>
 
@@ -377,10 +378,10 @@ export function QuestionBrowser({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border bg-card shadow-xs dark:shadow-none">
+          <div className="border-y">
             <div
               aria-hidden
-              className="hidden grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] gap-x-4 border-b bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground lg:grid"
+              className="hidden grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] gap-x-4 border-b px-5 py-2.5 text-caption text-muted-foreground lg:grid"
             >
               <span>Time</span>
               <span>Question</span>

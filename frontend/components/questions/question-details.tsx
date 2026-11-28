@@ -194,7 +194,7 @@ export function QuestionDetails({
         </div>
 
         <div className="flex flex-col gap-2">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
             <a
               href={link(question.answer_timestamp_sec)}
               target="_blank"
@@ -205,7 +205,6 @@ export function QuestionDetails({
               {formatTimestamp(question.answer_timestamp_sec)}
               <span className="sr-only">: open in TUM Live (new tab)</span>
             </a>
-            <span aria-hidden>·</span>
             <span>{humanizeTopic(question.topic_tag)}</span>
           </p>
           <SheetTitle className="text-lg leading-snug font-semibold break-words">
@@ -231,7 +230,7 @@ export function QuestionDetails({
                   <span className="font-semibold text-foreground">
                     {formatPercent(stats.accuracy)}
                   </span>{" "}
-                  correct · {pluralize(answered, "answer")}
+                  correct of {pluralize(answered, "answer")}
                 </>
               ) : (
                 "No answers yet"
