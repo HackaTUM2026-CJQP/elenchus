@@ -7,13 +7,28 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
     "argon2-cffi>=25.1.0",
+    "av<19",
+    "boto3>=1.44.13",
     "fastapi[standard]>=0.142.2",
+    "faster-whisper>=1.2.1",
     "psycopg[binary,pool]>=3.3.9",
     "pydantic-settings",
+    "pypdf>=7.2.0",
+    "sqlalchemy>=2.1.9",
 ]
 
 [dependency-groups]
-dev = ["ruff>=0.16.5", "uv-script>=0.1.9"]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+    "ruff>=0.16.5",
+    "uv-script>=0.1.9",
+]
+
+[tool.pytest.ini_options]
+# The backend isn't an installed package: make `import app` work in tests.
+pythonpath = ["."]
+testpaths = ["tests"]
 
 [tool.uvs.scripts]
 clean = "rm -r .venv/ dist/ *.egg-info/ .ruff_cache/"
