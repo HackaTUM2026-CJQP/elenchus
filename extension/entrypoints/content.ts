@@ -1,5 +1,5 @@
 export default defineContentScript({
-  matches: ["*://*.google.com/*"],
+  matches: ["*://live.rbg.tum.de/*", "*://tum.live/*"],
   main() {
     console.log("Hello content.");
   },
