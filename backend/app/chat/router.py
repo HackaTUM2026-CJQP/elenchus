@@ -1,14 +1,14 @@
 """The "Explain what just happened" chat: the AI's account of the last
 minutes before the student paused, with follow-up questions.
 
-The endpoint calls the AI, so it takes no request-scoped ``DbConn``: it
+The endpoint calls the AI, so it takes no request-scoped `DbConn`: it
 holds a pool connection only while it loads the lecture context.
 """
 
 import base64
 import binascii
 
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 
 from app.chat.schemas import ExplainOut, ExplainRequest
 from app.db import pool
@@ -33,10 +33,16 @@ MAX_FRAME_BYTES = 4 * 1024 * 1024
 
 @router.post(
     "/lectures/{tum_stream_id}/explain",
-    responses=error_responses(400, 404, 409, 413, 502),
+    responses=error_responses(
+        status.HTTP_400_BAD_REQUEST,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_409_CONFLICT,
+        status.HTTP_413_CONTENT_TOO_LARGE,
+        status.HTTP_502_BAD_GATEWAY,
+    ),
 )
 def explain_lecture(tum_stream_id: StreamId, body: ExplainRequest) -> ExplainOut:
-    """Explain the last ~3 minutes before ``current_time_sec``, or answer a
+    """Explain the last ~3 minutes before `current_time_sec`, or answer a
     follow-up question about them."""
     # The first explanation is in the lecture's language, follow-ups in the
     # language of the student's last message.
@@ -78,7 +84,7 @@ def explain_lecture(tum_stream_id: StreamId, body: ExplainRequest) -> ExplainOut
 
 
 def decode_frame(value: str) -> FrameImage:
-    """A JPEG or PNG from base64, with or without a ``data:`` prefix."""
+    """A JPEG or PNG from base64, with or without a `data:` prefix."""
     text = value.strip()
     if text.startswith("data:"):
         header, _, text = text.partition(",")

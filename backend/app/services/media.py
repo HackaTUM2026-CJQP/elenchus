@@ -1,12 +1,12 @@
 """Real media source: audio and slide keyframes from TUM Live's HLS playlists
 with ffmpeg.
 
-Both extractions seek with ``-ss``/``-to`` *before* ``-i``, so ffmpeg only
+Both extractions seek with `-ss`/`-to` *before* `-i`, so ffmpeg only
 downloads the HLS segments of the requested range. Keyframes are found with
 ffmpeg's scene filter while decoding only the stream's key frames (TUM Live
 encodes one every few seconds), which is 10-20x faster than decoding every
 frame of a 1080p60 screen recording and still gives each frame's exact
-recording time; ``showinfo`` reports those times.
+recording time; `showinfo` reports those times.
 
 ffmpeg proposes every scene change (at most one per few seconds); Python then
 keeps frames at least 20 s apart, preferring the ones that stay on screen
@@ -16,7 +16,7 @@ slides (a whiteboard, one static slide, handwriting), evenly spaced frames
 fill in.
 
 The signed playlist URL never appears in errors or logs: ffmpeg's output is
-redacted (``app.services.redaction``) before it is used.
+redacted (`app.services.redaction`) before it is used.
 """
 
 import logging
@@ -73,7 +73,7 @@ class CandidateFrame:
 
 
 class FfmpegMediaSource(MediaSource):
-    """Extracts audio and keyframes with the ``ffmpeg`` binary on ``PATH``.
+    """Extracts audio and keyframes with the `ffmpeg` binary on `PATH`.
 
     Stateless apart from its settings, so one instance can serve all ingestion
     workers concurrently.
@@ -168,7 +168,7 @@ class FfmpegMediaSource(MediaSource):
 
     def _extract(self, command: list[str], directory: Path) -> list[CandidateFrame]:
         """Run a frame-extracting command and pair the written JPEGs with the
-        times ``showinfo`` reported for them, in order."""
+        times `showinfo` reported for them, in order."""
         stderr = self._run(command, what="slide frames")
         offsets = parse_showinfo(stderr)
         files = sorted(directory.glob("frame-*.jpg"))
@@ -186,7 +186,7 @@ class FfmpegMediaSource(MediaSource):
     # Running ffmpeg
 
     def _run(self, command: list[str], *, what: str) -> str:
-        """Run ffmpeg and return its stderr; raise ``MediaError`` with a
+        """Run ffmpeg and return its stderr; raise `MediaError` with a
         redacted, user-facing reason when it fails."""
         try:
             completed = subprocess.run(
@@ -224,7 +224,7 @@ class FfmpegMediaSource(MediaSource):
 
 
 def _input_args(playlist_url: str, start_sec: float, end_sec: float) -> list[str]:
-    """Seek before ``-i`` so ffmpeg fetches only the segments of the range."""
+    """Seek before `-i` so ffmpeg fetches only the segments of the range."""
     return [
         "-rw_timeout",
         str(NETWORK_IO_TIMEOUT_SEC * 1_000_000),
@@ -240,8 +240,8 @@ def _input_args(playlist_url: str, start_sec: float, end_sec: float) -> list[str
 def build_audio_command(
     ffmpeg: str, playlist_url: str, start_sec: float, end_sec: float, output: Path
 ) -> list[str]:
-    """``ffmpeg -nostdin -y -ss <start> -to <end> -i <url> -vn -ac 1 -ar 16000
-    -b:a 48k <output.mp3>`` (plus quiet logging and a network timeout)."""
+    """`ffmpeg -nostdin -y -ss <start> -to <end> -i <url> -vn -ac 1 -ar 16000
+    -b:a 48k <output.mp3>` (plus quiet logging and a network timeout)."""
     return [
         ffmpeg,
         "-nostdin",
@@ -268,8 +268,8 @@ def build_audio_command(
 def scene_filter(
     threshold: float = SCENE_THRESHOLD, min_gap_sec: float = SCENE_CANDIDATE_GAP_SEC
 ) -> str:
-    """The first frame plus every scene change at least ``min_gap_sec`` after
-    the previously selected frame (``select_frames`` spaces them further)."""
+    """The first frame plus every scene change at least `min_gap_sec` after
+    the previously selected frame (`select_frames` spaces them further)."""
     return (
         f"select='eq(n,0)+gt(scene,{threshold:g})"
         f"*gte(t-prev_selected_t,{min_gap_sec:g})'"
@@ -277,7 +277,7 @@ def scene_filter(
 
 
 def uniform_filter(interval_sec: float) -> str:
-    """One frame every ``interval_sec`` (the first one included)."""
+    """One frame every `interval_sec` (the first one included)."""
     return f"select='isnan(prev_selected_t)+gte(t-prev_selected_t,{interval_sec:g})'"
 
 
@@ -386,7 +386,7 @@ def pick_scene_frames(
     duration_sec: float,
     min_gap_sec: float = MIN_FRAME_GAP_SEC,
 ) -> list[CandidateFrame]:
-    """One frame per distinct slide, at least ``min_gap_sec`` apart: frames
+    """One frame per distinct slide, at least `min_gap_sec` apart: frames
     that stay on screen longest (until the next change) win, so a settled
     slide beats the build-up steps or the chunk's first frame next to it."""
     ordered = sorted(
@@ -416,8 +416,8 @@ def select_frames(
     max_frames: int = MAX_FRAMES_PER_CALL,
     min_gap_sec: float = MIN_FRAME_GAP_SEC,
 ) -> list[CandidateFrame]:
-    """The slide frames, plus fallback frames at least ``min_gap_sec`` from
-    every kept frame; at most ``max_frames``, spread evenly over the range, in
+    """The slide frames, plus fallback frames at least `min_gap_sec` from
+    every kept frame; at most `max_frames`, spread evenly over the range, in
     time order."""
     kept = [frame for frame in slides if frame.offset_sec <= duration_sec]
     for frame in sorted(uniform, key=lambda item: item.offset_sec):
@@ -433,7 +433,7 @@ def select_frames(
 
 
 def parse_showinfo(stderr: str) -> list[float]:
-    """Frame times (seconds after the requested start) from ``showinfo``
+    """Frame times (seconds after the requested start) from `showinfo`
     lines, in output order."""
     offsets = []
     for line in stderr.splitlines():
@@ -453,8 +453,8 @@ def shrink_image(
     ffmpeg_path: str | None = None,
     timeout_sec: float = 30.0,
 ) -> bytes:
-    """``data`` (JPEG or PNG) re-encoded as a JPEG at most ``max_width`` wide,
-    for images too large to send to a model. Raises ``MediaError``."""
+    """`data` (JPEG or PNG) re-encoded as a JPEG at most `max_width` wide,
+    for images too large to send to a model. Raises `MediaError`."""
     command = [
         ffmpeg_path or shutil.which("ffmpeg") or "ffmpeg",
         "-nostdin",

@@ -22,9 +22,9 @@ class KeyedLocks[K: Hashable]:
 
     @contextmanager
     def hold(self, key: K, *, timeout: float = -1) -> Iterator[bool]:
-        """Hold the lock for ``key``; yields whether it was acquired.
+        """Hold the lock for `key`; yields whether it was acquired.
 
-        ``timeout=-1`` waits indefinitely, ``0`` only tries once.
+        `timeout=-1` waits indefinitely, `0` only tries once.
         """
         with self._guard:
             entry = self._entries.get(key)

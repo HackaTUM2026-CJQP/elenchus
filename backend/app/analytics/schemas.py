@@ -1,4 +1,4 @@
-"""Models of the ``analytics`` endpoints. Attempts are anonymous: a per-install,
+"""Models of the `analytics` endpoints. Attempts are anonymous: a per-install,
 per-question hash is the only key, so they can't be linked across questions."""
 
 from typing import Self

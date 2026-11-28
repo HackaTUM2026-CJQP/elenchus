@@ -1,18 +1,18 @@
 """Amazon Bedrock AI provider (mission 3.4.4-3.4.5): slide notes, break slots
 and questions, rephrasing, weak-spot practice and explanations.
 
-- One ``bedrock-runtime`` client in ``settings.aws_region`` (eu-central-1)
-  with connect/read timeouts, using the unified ``converse`` API for every
+- One `bedrock-runtime` client in `settings.aws_region` (eu-central-1)
+  with connect/read timeouts, using the unified `converse` API for every
   model (text and image blocks are the same for Claude and Nova).
 - Throttling and transient service errors are retried with exponential
   backoff and jitter. Access, availability and capability errors (no access
   to the model, unknown profile, images not supported, ...) and exhausted
-  retries switch to ``settings.bedrock_fallback_model_id``. A model that
+  retries switch to `settings.bedrock_fallback_model_id`. A model that
   denied access is skipped for a while, so every call doesn't pay for a
   failing request first.
-- Claude models get no ``temperature`` (deprecated for Claude Haiku 5.5;
+- Claude models get no `temperature` (deprecated for Claude Haiku 5.5;
   their defaults suit these tasks); Nova gets a task-specific one.
-- Only ``text`` content blocks are joined into the answer; ``reasoningContent``
+- Only `text` content blocks are joined into the answer; `reasoningContent`
   and other blocks are ignored.
 - JSON answers: fences stripped, the JSON object found, every item validated
   with the Pydantic output models plus bounds checks. Invalid items are
@@ -128,7 +128,7 @@ def accepts_temperature(model_id: str) -> bool:
 
 
 def join_text_blocks(content: Any) -> str:
-    """The answer's text: only ``text`` blocks, ignoring ``reasoningContent``
+    """The answer's text: only `text` blocks, ignoring `reasoningContent`
     and anything else."""
     if not isinstance(content, list):
         return ""
@@ -538,7 +538,7 @@ def build_request(
     max_tokens: int,
     temperature: float | None,
 ) -> dict[str, Any]:
-    """The ``converse`` keyword arguments."""
+    """The `converse` keyword arguments."""
     inference: dict[str, Any] = {"maxTokens": max_tokens}
     if temperature is not None and accepts_temperature(model_id):
         inference["temperature"] = temperature
@@ -661,7 +661,7 @@ def _validate_questions(
     end_sec: float,
     known: Sequence[str],
 ) -> tuple[list[QuestionDraft], list[str]]:
-    """Valid questions with times inside ``[start_sec, end_sec]`` (clamped
+    """Valid questions with times inside `[start_sec, end_sec]` (clamped
     within a small tolerance), without repeats; plus what was dropped."""
     seen = {_normalized(text) for text in known}
     kept: list[QuestionDraft] = []
@@ -838,7 +838,7 @@ def parse_rephrased(
 
 
 def _move_correct_option(question: RephrasedQuestion, target: int) -> RephrasedQuestion:
-    """Put the correct option at ``target`` (swapping), so the answer's
+    """Put the correct option at `target` (swapping), so the answer's
     position always differs from the original question's."""
     current = question.correct_option_index
     if current == target:

@@ -1,4 +1,4 @@
-"""Mock AI provider (``MOCK_AWS=true``).
+"""Mock AI provider (`MOCK_AWS=true`).
 
 Deterministic, but built from the transcript and slides it is given, so it
 works on mock lectures, seeded demo data and real transcripts alike:
@@ -437,7 +437,7 @@ class _QuestionGenerator:
     def generate(
         self, start_sec: float, end_sec: float, count: int
     ) -> list[QuestionDraft]:
-        """Up to ``count`` questions spread over ``[start_sec, end_sec]``,
+        """Up to `count` questions spread over `[start_sec, end_sec]`,
         alternating the two styles; windows without material are made up for
         from the whole range."""
         if count <= 0 or not self.sentences:
@@ -852,7 +852,7 @@ def _reword_explanation(
 
 
 def _last_distinct(items: Sequence[str], count: int) -> list[str]:
-    """The last ``count`` distinct items, in their original order."""
+    """The last `count` distinct items, in their original order."""
     picked: list[str] = []
     for item in reversed(items):
         if item.casefold() not in {other.casefold() for other in picked}:

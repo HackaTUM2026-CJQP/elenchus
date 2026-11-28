@@ -1,8 +1,8 @@
 """Chunked ingestion (mission 3.4): from a TUM Live recording to break slots
 and questions, chunk 1 first.
 
-``ingest`` resolves the recording on TUM Live and creates the lecture
-(``pending``); a worker of a small ``ThreadPoolExecutor`` then processes one
+`ingest` resolves the recording on TUM Live and creates the lecture
+(`pending`); a worker of a small `ThreadPoolExecutor` then processes one
 chunk per task and re-queues the lecture for the next chunk, so the first
 chunk of a newly requested lecture waits for at most the chunks already
 running, never for whole other lectures.
@@ -10,19 +10,19 @@ running, never for whole other lectures.
 Per chunk: fresh TUM Live metadata (signed playlist URLs expire) -> audio ->
 transcript (stored right away) -> slide keyframes -> slide notes (stored) ->
 break slots and questions, stored together with the new
-``processed_until_sec`` in one transaction. A retry or a restart resumes at
-``processed_until_sec`` and reuses a stored transcript, so a lecture is never
+`processed_until_sec` in one transaction. A retry or a restart resumes at
+`processed_until_sec` and reuses a stored transcript, so a lecture is never
 transcribed twice. Status: pending -> processing_first_chunk ->
-first_chunk_ready -> completed, or failed with ``error_message``.
+first_chunk_ready -> completed, or failed with `error_message`.
 
-Playlists: a student's extension sends the signed ``playlistUrl`` of each view
+Playlists: a student's extension sends the signed `playlistUrl` of each view
 from its own watch response (needed for courses that require a login). They
 are held in memory for the lecture's running job only, refreshed by later
 ingest calls (TUM Live's tokens expire after 7 hours) and dropped when the job
 ends; per view they take precedence over the playlists of the backend's own
 anonymous watch request, which are used alone when no client sent any. Neither
 is ever stored or logged unredacted: every logged or stored error goes through
-``app.services.redaction.redact``.
+`app.services.redaction.redact`.
 
 Duplicate jobs are prevented in two places: per-stream locks and a registry of
 active jobs in this process, and a transaction-scoped Postgres advisory lock
@@ -174,12 +174,12 @@ def ingest(
 
     A known lecture is returned as it is (never processed twice); a failed one
     is retried from where it stopped. Unknown lectures are looked up on TUM
-    Live first: a missing stream raises ``NotFoundError``, an unreachable TUM
-    Live ``UpstreamError``, and a recording that can't be played is stored as
-    ``failed`` with the reason. A course slug other than the stored one is
+    Live first: a missing stream raises `NotFoundError`, an unreachable TUM
+    Live `UpstreamError`, and a recording that can't be played is stored as
+    `failed` with the reason. A course slug other than the stored one is
     checked with TUM Live, which rejects a slug of another course.
 
-    ``playlists`` are the signed playlist URLs a student's extension sent:
+    `playlists` are the signed playlist URLs a student's extension sent:
     they make recordings that need a login processable, are kept in memory for
     the lecture's job only, and replace the URLs a running job holds.
     """
@@ -543,8 +543,8 @@ def _run_step(tum_stream_id: int, lecture_id: UUID) -> None:
 def process_next_chunk(lecture_id: UUID) -> bool:
     """Process the lecture's next chunk; returns whether chunks remain.
 
-    Failures are recorded on the lecture (``failed`` + ``error_message``);
-    only a shutdown (``_Stopped``) propagates.
+    Failures are recorded on the lecture (`failed` + `error_message`);
+    only a shutdown (`_Stopped`) propagates.
     """
     lecture = _load_lecture(lecture_id)
     if lecture is None or lecture["status"] in ("completed", "failed"):
@@ -609,7 +609,7 @@ def _media_sources(
 ) -> tuple[WatchMetadata | None, ViewPlaylists]:
     """Fresh anonymous metadata (None when TUM Live shows the recording only
     to signed-in students) and the playlists to read this chunk from: the
-    client's, completed by the anonymous ones. Raises ``_PipelineError`` when
+    client's, completed by the anonymous ones. Raises `_PipelineError` when
     nothing is playable."""
     try:
         metadata = tum_live.fetch_watch_metadata(ref)
@@ -945,7 +945,7 @@ def _clean_questions(
     limit: int,
 ) -> list[QuestionDraft]:
     """Keep each question's times inside the chunk, drop repeats and keep the
-    ``limit`` most important ones, in playback order."""
+    `limit` most important ones, in playback order."""
     seen = {text.casefold() for text in existing_questions}
     kept: list[QuestionDraft] = []
     for draft in drafts:

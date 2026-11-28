@@ -123,7 +123,7 @@ def _client_error(code: str, message: str = "error") -> ClientError:
 
 
 class FakeClient:
-    """Scripted ``converse``: each entry is a response dict, an exception, or
+    """Scripted `converse`: each entry is a response dict, an exception, or
     a function of the request returning one of those."""
 
     def __init__(self, *script: Any) -> None:

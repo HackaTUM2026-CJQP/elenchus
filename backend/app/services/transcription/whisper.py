@@ -1,16 +1,16 @@
-"""Local transcription with faster-whisper (``TRANSCRIPTION_PROVIDER=whisper``).
+"""Local transcription with faster-whisper (`TRANSCRIPTION_PROVIDER=whisper`).
 
-- Model ``settings.whisper_model`` (for example ``small``), loaded once per
+- Model `settings.whisper_model` (for example `small`), loaded once per
   process and shared; inference is serialized with a lock, because one
   transcription already uses all the cores (or the GPU) it is given.
-- Device ``settings.whisper_device``: ``auto`` tries CTranslate2's Metal (MPS)
+- Device `settings.whisper_device`: `auto` tries CTranslate2's Metal (MPS)
   backend on Apple Silicon (about 3x faster than the CPU there) and CUDA where
   available, each checked with a warm-up and falling back to the CPU with int8
-  weights; ``cpu``, ``cuda`` and ``mps`` force a device.
+  weights; `cpu`, `cuda` and `mps` force a device.
 - The first chunk detects the language, restricted to German vs English (the
   larger of the two probabilities wins); later chunks pass it in.
 - Silero VAD skips silence, which avoids Whisper's hallucinations on dead air.
-- Word timestamps are grouped into sentence segments (``sentences``) and
+- Word timestamps are grouped into sentence segments (`sentences`) and
   shifted by the chunk's start into recording time.
 """
 
@@ -68,7 +68,7 @@ _models_lock = threading.Lock()
 
 
 def device_candidates(setting: str) -> list[DeviceChoice]:
-    """Devices to try, best first, for ``settings.whisper_device``."""
+    """Devices to try, best first, for `settings.whisper_device`."""
     cpu = DeviceChoice("cpu", CPU_COMPUTE_TYPE)
     requested = setting.strip().lower() or "auto"
     if requested == "cpu":

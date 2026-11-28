@@ -1,1 +1,1 @@
-"""Anonymous attempts and the lecturer's analytics (tag ``analytics``)."""
+"""Anonymous attempts and the lecturer's analytics (tag `analytics`)."""

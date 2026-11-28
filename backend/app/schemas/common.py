@@ -1,4 +1,4 @@
-"""Models shared by several endpoints (see ``.overnight/api-contract.md``)."""
+"""Models shared by several endpoints (see `.overnight/api-contract.md`)."""
 
 from datetime import datetime
 from typing import Annotated, Self

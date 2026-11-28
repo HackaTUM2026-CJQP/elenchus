@@ -1,4 +1,4 @@
-"""The demo seed (``python -m scripts.seed_demo``) and its data files: real
+"""The demo seed (`python -m scripts.seed_demo`) and its data files: real
 TUM Live metadata, a consistent timeline, idempotent and fast seeding, resets,
 live imports left alone, and the export that turns pipeline output into a
 demo file."""
@@ -64,7 +64,7 @@ def demo() -> dict[int, DemoLectureFile]:
 def snapshot(
     conn: Connection[DictRow], ignore: frozenset[str] = frozenset()
 ) -> dict[str, list[tuple[Any, ...]]]:
-    """Every row of every table (minus the ``ignore``d columns), sorted."""
+    """Every row of every table (minus the `ignore`d columns), sorted."""
     tables: dict[str, list[tuple[Any, ...]]] = {}
     for table in TABLES:
         rows = conn.execute(

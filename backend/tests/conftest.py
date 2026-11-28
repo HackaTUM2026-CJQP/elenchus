@@ -1,13 +1,13 @@
 """Shared fixtures.
 
-The suite runs against the test database (``TEST_DATABASE_URL``, default: the
-configured ``DATABASE_URL`` with ``_test`` appended to the database name, so
-``reply_challenge_test``). The session builds a fresh schema there with
-Alembic (``upgrade head``), and every test that uses the database starts from
-empty tables. ``MOCK_AWS=true`` is forced, so nothing calls AWS, and TUM Live
-is replaced by ``FakeTumLive``: no test touches the network.
+The suite runs against the test database (`TEST_DATABASE_URL`, default: the
+configured `DATABASE_URL` with `_test` appended to the database name, so
+`reply_challenge_test`). The session builds a fresh schema there with
+Alembic (`upgrade head`), and every test that uses the database starts from
+empty tables. `MOCK_AWS=true` is forced, so nothing calls AWS, and TUM Live
+is replaced by `FakeTumLive`: no test touches the network.
 
-Both environment variables are set before ``app`` is imported, because the
+Both environment variables are set before `app` is imported, because the
 settings and the connection pool are created at import time.
 """
 
@@ -69,7 +69,7 @@ IDLE_TIMEOUT_SEC = 60
 
 
 def alembic_config() -> Config:
-    """Alembic as configured in ``pyproject.toml`` (no ``alembic.ini``, so the
+    """Alembic as configured in `pyproject.toml` (no `alembic.ini`, so the
     test run's logging stays untouched)."""
     return Config(toml_file=str(BACKEND_DIR / "pyproject.toml"))
 
@@ -118,7 +118,7 @@ def db(database: None) -> Iterator[Connection[DictRow]]:
 @pytest.fixture
 def client(db: Connection[DictRow]) -> TestClient:
     """The API, on the test database. The lifespan is not run: the session
-    owns the pool, and ``db`` starts and stops the ingestion workers."""
+    owns the pool, and `db` starts and stops the ingestion workers."""
     return TestClient(app)
 
 

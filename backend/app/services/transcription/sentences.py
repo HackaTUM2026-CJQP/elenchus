@@ -1,7 +1,7 @@
 """Turning timed words into sentence-aligned transcript segments.
 
 Both real transcribers produce word-level timings (faster-whisper's word
-timestamps, Amazon Transcribe's ``items``); grouping them here keeps the
+timestamps, Amazon Transcribe's `items`); grouping them here keeps the
 segment boundaries identical across engines: a segment ends after a word that
 ends a sentence, and an overly long sentence is split at its best inner pause
 (a comma or the longest gap between words) so break slots and rewatch jumps
@@ -68,7 +68,7 @@ class TimedWord:
 
 
 def ends_sentence(word: str, next_word: str | None) -> bool:
-    """Whether ``word`` ends a sentence (given the word after it)."""
+    """Whether `word` ends a sentence (given the word after it)."""
     if not _SENTENCE_END_RE.search(word):
         return False
     lowered = word.casefold().strip("\"'“”‘’»«()[]")
@@ -86,8 +86,8 @@ def group_sentences(
     max_segment_sec: float = MAX_SEGMENT_SEC,
     max_segment_words: int = MAX_SEGMENT_WORDS,
 ) -> list[TranscriptSegment]:
-    """Sentence segments from ``words`` (in time order), shifted by
-    ``offset_sec``; empty words are skipped."""
+    """Sentence segments from `words` (in time order), shifted by
+    `offset_sec`; empty words are skipped."""
     ordered = [
         TimedWord(word.start_sec, max(word.end_sec, word.start_sec), word.text.strip())
         for word in words
