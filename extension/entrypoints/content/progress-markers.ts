@@ -21,7 +21,7 @@ import type { ContentState, QuizMarker, QuizMarkerState, Store } from "./store";
  * MutationObserver again). */
 const LAYER_ATTRIBUTE = "data-tumlive-active-recall-markers";
 
-const MARKER_WIDTH_PX = 10;
+const MARKER_WIDTH_PX = 7;
 /** How far a mark reaches above and below the bar, so it stands out from
  * the thin (3px) bar. */
 const MARKER_OVERHANG_PX = 2;
