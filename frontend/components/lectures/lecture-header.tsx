@@ -10,7 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 
 import type { LectureSummary } from "@/lib/api-client";
-import { formatTerm, formatTimestamp, tumLiveUrl } from "@/lib/format";
+import { formatTerm, tumLiveUrl } from "@/lib/format";
 import { isProcessing } from "@/lib/lecture-status";
 import { cn } from "@/lib/utils";
 
@@ -24,18 +24,12 @@ function formatDuration(seconds: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
-/** "2 h 10 min recording in English. The lecture starts at 25:35, …" */
+/** "2 h 10 min recording in English." */
 function describeRecording(lecture: LectureSummary): string {
   const language = lecture.detected_language === "de" ? "German" : "English";
-  const length =
-    lecture.duration_sec !== null
-      ? `${formatDuration(lecture.duration_sec)} recording in ${language}.`
-      : `Recording in ${language}.`;
-  const start =
-    lecture.speech_start_sec > 0
-      ? ` The lecture starts at ${formatTimestamp(lecture.speech_start_sec)}; quizzes skip the silence before it.`
-      : "";
-  return length + start;
+  return lecture.duration_sec !== null
+    ? `${formatDuration(lecture.duration_sec)} recording in ${language}.`
+    : `Recording in ${language}.`;
 }
 
 export function LectureHeader({ lecture }: { lecture: LectureSummary }) {
