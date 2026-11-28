@@ -1,3 +1,61 @@
-# WXT + React
+# TUM Live Active Recall (extension)
 
-This template should help get you started developing with React in WXT.
+Browser extension for TUM Live recordings, built with WXT, React, Tailwind CSS
+and shadcn/ui (Base UI). See `.agents/skills/extension/SKILL.md` for commands
+and conventions; Node 22.18 or newer is required.
+
+```sh
+npm ci
+npm run build:api-client  # needs the backend on :8000 (or OPENAPI_INPUT)
+npm run build             # Chrome MV3 into .output/chrome-mv3
+npm run build:firefox     # Firefox MV2 into .output/firefox-mv2
+```
+
+The background script calls the backend through a client that
+[Hey API](https://heyapi.dev) generates from the backend's OpenAPI schema into
+`lib/api-client/` (ignored by git, so generate it before the first build and
+whenever the API changes). `npm run build:api-client` reads
+`http://localhost:8000/openapi.json`; to generate without a running backend,
+point `OPENAPI_INPUT` at a schema file:
+
+```sh
+(cd ../backend && uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi()))") > /tmp/openapi.json
+OPENAPI_INPUT=/tmp/openapi.json npm run build:api-client
+```
+
+The backend URL comes from `WXT_BACKEND_URL` in `extension/.env` (default
+`http://localhost:8000`); `hey-api.ts` hands it to the generated client, and
+the build also derives the manifest's `host_permissions` from it.
+
+## Entrypoints
+
+- `entrypoints/background.ts`: opens the welcome page on install and routes
+  messages to the backend.
+- `entrypoints/popup/`: settings, the active tab's lecture status, the live
+  accuracy badge and "Open Lecture Summary".
+- `entrypoints/welcome/`: the one-page welcome tab.
+- `entrypoints/content.ts`: the content script on TUM Live.
+
+## Shared modules (`lib/`)
+
+| Module | What it holds |
+| --- | --- |
+| `api-client/` | Generated Hey API SDK and types (`npm run build:api-client`, never edited) |
+| `background/backend-client.ts` | Generated SDK instance, timeouts and readable errors; background only |
+| `background/router.ts` | Validates messages, whitelists request fields, calls the backend through the SDK |
+| `messaging.ts` | Content script/popup → background protocol, `{ ok, data } \| { ok: false, error, status }` envelope, `sendBackgroundMessage` |
+| `tab-messaging.ts` | Popup → content script protocol (`getLectureStatus`, `openLectureSummary`), `sendTabMessage`, `listenForTabMessages` |
+| `lecture-status.ts` | `LectureStatusSnapshot` the content script reports to the popup |
+| `settings.ts` | Settings in `storage.local` with defaults, per-lecture overrides and change events |
+| `session-store.ts` | Per-lecture progress: quiz blocks, first answers, retries, scores |
+| `identity.ts` | Anonymous install ID and per-question SHA-256 dedup key |
+| `tum-live.ts` | Recording URL parsing and links |
+| `format.ts`, `theme.ts`, `hooks/` | Display helpers, system dark mode, React hooks for settings and progress |
+
+## Privacy
+
+Only the background script talks to the backend. It sends the course slug,
+the stream ID and non-identifying hints, never cookies, sessions or TUM Live's
+signed playlist URLs. Attempts carry only `hex(SHA-256(installId + ":" +
+questionId))`, and nothing is sent when "Share anonymous stats" is off.
+Progress stays in `storage.local`.
