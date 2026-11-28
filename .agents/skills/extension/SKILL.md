@@ -51,7 +51,7 @@ Before building a new feature (content script UI, messaging, storage, injected s
 
 - Call the backend from the background script, and have the content script ask it with `browser.runtime.sendMessage`. A content script's `fetch` is subject to TUM Live's CORS rules; the background script can reach any origin listed in `host_permissions` (under `manifest` in `wxt.config.ts`).
 - Read the backend URL from `import.meta.env.WXT_BACKEND_URL`, set in `extension/.env` (git ignores it). WXT only exposes variables that start with `WXT_` or `VITE_`, and `process.env` doesn't exist in an extension.
-- The background script calls the backend through a Hey API client generated into `lib/api-client/` (ignored by git, like `frontend/lib/api-client/`). Generate it with `npm run build:api-client` while the backend runs (or point `OPENAPI_INPUT` at a schema file); `hey-api.ts` sets the base URL from `import.meta.env.WXT_BACKEND_URL`. Regenerate it whenever the backend API changes, and never edit the generated files.
+- There is no generated backend client yet. To add one, install `@hey-api/openapi-ts` as a dev dependency and copy `frontend/openapi-ts.config.ts` and `frontend/hey-api.ts`, replacing `process.env.BACKEND_URL` with `import.meta.env.WXT_BACKEND_URL`. Keep the generated `lib/api-client/` out of git, as `frontend/` does.
 
 ## Check your change
 
