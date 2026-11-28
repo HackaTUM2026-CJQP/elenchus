@@ -1,12 +1,13 @@
 """AI provider interface: slide notes, break slots and questions, rephrasing,
 weak-spot practice and explanations.
 
-Inputs are plain frozen dataclasses. Outputs are Pydantic models, so an
-implementation can validate a model's JSON answer straight into them
-(`ChunkPlan.model_validate_json(text)`): they strip whitespace, clamp scores
-into range, swap reversed time windows, ignore unknown keys and reject what
-can't be repaired (not exactly four distinct options, an answer index outside
-0..3). All times are seconds into the recording.
+Inputs are plain frozen dataclasses. Outputs are Pydantic models: their JSON
+schema is the shape a provider asks the model for (structured output), and
+they validate the answer (`ChunkPlan.model_validate(data)`): they strip
+whitespace, clamp scores into range, swap reversed time windows, ignore
+unknown keys and reject what can't be repaired (not exactly four distinct
+options, an answer index outside 0..3). All times are seconds into the
+recording.
 """
 
 from abc import ABC, abstractmethod
@@ -227,6 +228,28 @@ class QuestionDraft(_QuestionFields):
 class ChunkPlan(_Draft):
     break_slots: list[BreakSlotDraft] = Field(default_factory=list)
     questions: list[QuestionDraft] = Field(default_factory=list)
+
+
+class QuestionList(_Draft):
+    """Weak-spot practice questions."""
+
+    questions: list[QuestionDraft] = Field(default_factory=list)
+
+
+class FrameNoteDraft(_Draft):
+    """What one frame of a batch shows."""
+
+    frame: int = Field(ge=1)
+    """The frame's 1-based number in the batch."""
+    is_slide: bool = True
+    """False for the lecturer, the room, a blank screen or an empty desktop."""
+    markdown: str = ""
+
+
+class FrameNotes(_Draft):
+    """Notes for a batch of frames, one entry per frame."""
+
+    frames: list[FrameNoteDraft] = Field(default_factory=list)
 
 
 class AIProvider(ABC):
