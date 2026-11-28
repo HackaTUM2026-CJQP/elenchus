@@ -66,8 +66,8 @@ _configure_app_logging()
 
 app = FastAPI(
     generate_unique_id_function=generate_unique_openapi_id,
-    title="Reply Challenge Backend",
-    description="TUM Live active recall: lecture ingestion, quizzes, analytics, chat.",
+    title="Elenchus Backend",
+    description="Elenchus: active-recall quizzes for TUM Live lectures (ingestion, quizzes, analytics, chat).",
     lifespan=lifespan,
 )
 app.add_middleware(

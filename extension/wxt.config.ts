@@ -12,7 +12,7 @@ export default defineConfig({
   // The function form runs after WXT has loaded extension/.env, so
   // WXT_BACKEND_URL is set here when the file defines it.
   manifest: ({ browser }) => ({
-    name: "TUM Live Active Recall",
+    name: "Elenchus",
     description:
       "Quick active-recall quizzes at natural breaks in TUM Live lecture recordings.",
     permissions: ["storage"],
@@ -23,12 +23,12 @@ export default defineConfig({
       ...TUM_LIVE_MATCHES,
     ],
     action: {
-      default_title: "TUM Live Active Recall",
+      default_title: "Elenchus",
     },
     ...(browser === "firefox" && {
       browser_specific_settings: {
         gecko: {
-          id: "tumlive-active-recall@reply-challenge",
+          id: "elenchus@reply-challenge",
           // Which lecture is open (course slug, stream ID) and, for "Explain
           // what just happened", the current video frame go to our backend,
           // and so do the recording's signed playlist URLs: a 7-hour token

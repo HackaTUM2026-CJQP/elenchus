@@ -16,7 +16,7 @@ export default function App() {
     <main className="flex w-[360px] flex-col gap-3 bg-background p-3 text-foreground">
       <header className="flex items-center gap-2">
         <img src="/icon/32.png" alt="" className="size-6" />
-        <h1 className="text-base font-semibold">TUM Live Active Recall</h1>
+        <h1 className="text-base font-semibold">Elenchus</h1>
       </header>
 
       <LectureCard tab={tab} settings={settings} onRefresh={refresh} />

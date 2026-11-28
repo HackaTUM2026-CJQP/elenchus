@@ -1,4 +1,4 @@
-# TUM Live Active Recall (extension)
+# Elenchus (extension)
 
 Browser extension for TUM Live recordings, built with WXT, React, Tailwind CSS
 and shadcn/ui (Base UI). See `.agents/skills/extension/SKILL.md` for commands

@@ -19,7 +19,7 @@ import type { ContentState, QuizMarker, QuizMarkerState, Store } from "./store";
 /** Marks our layer; its value is what the layer shows, so an unchanged
  * layer is left alone (changing it would wake the player tracker's
  * MutationObserver again). */
-const LAYER_ATTRIBUTE = "data-tumlive-active-recall-markers";
+const LAYER_ATTRIBUTE = "data-elenchus-markers";
 
 const MARKER_WIDTH_PX = 7;
 /** How far a mark reaches above and below the bar, so it stands out from
