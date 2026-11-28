@@ -23,12 +23,18 @@ export type TimelineItem = {
 };
 
 const TICK_STEPS = [60, 120, 300, 600, 900, 1200, 1800, 3600, 7200];
-/** Blocks narrower than this (percent of the lecture) are widened to it. */
-const MIN_WIDTH = 1.2;
-/** Overlapping blocks go on separate rows; more than this share the last. */
-const MAX_LANES = 3;
-const LANE_HEIGHT = 28;
-const LANE_GAP = 6;
+/** Intervals narrower than this (percent of the lecture) are widened to it. */
+const MIN_WIDTH = 0.8;
+/** Never narrower than this many px, so a short passage stays hoverable. */
+const MIN_WIDTH_PX = 8;
+/** Overlapping intervals stack upward; more than this share the top row. */
+const MAX_LANES = 4;
+/** Geometry in px. Row 0 lies on the axis, each further row above it; the
+ * bars themselves are 8 px high (`h-2`). */
+const LANE_STEP = 14;
+/** The hit area around a bar. */
+const HIT_HEIGHT = 18;
+const TOP_PADDING = 4;
 
 function timeTicks(start: number, end: number): number[] {
   const span = end - start;
@@ -53,7 +59,8 @@ function horizontalAlign(x: number) {
   return "-translate-x-1/2";
 }
 
-/** Row per block: the first row where it doesn't overlap the previous one. */
+/** Row per interval: the lowest row where it doesn't overlap another one
+ * (row 0 lies on the axis). */
 function assignLanes(
   items: TimelineItem[],
   x: (time: number) => number,
@@ -129,7 +136,9 @@ function ItemTooltip({
         <span className="tabular-nums">
           {formatTimestamp(item.start)}–{formatTimestamp(item.end)}
         </span>
-        , {item.topic}
+        , answered at{" "}
+        <span className="tabular-nums">{formatTimestamp(item.time)}</span>,{" "}
+        {item.topic}
         {!item.active && ". Hidden from students"}
       </p>
     </div>
@@ -137,10 +146,11 @@ function ItemTooltip({
 }
 
 /**
- * The lecture as a timeline: one block per question over the part of the
- * lecture it asks about, in the color of its accuracy. Hovering or focusing a
- * block shows what the color means and the numbers behind it; selecting it
- * opens the question in the list below, which also has every value.
+ * The lecture as a timeline: each question is an interval right on the axis
+ * over the part of the lecture it asks about, in the color of its accuracy.
+ * Overlapping intervals stack upward. Hovering or focusing one shows what the
+ * color means and the numbers behind it; selecting it opens the question in
+ * the list below, which also has every value.
  */
 export function LectureTimeline({
   items,
@@ -167,7 +177,9 @@ export function LectureTimeline({
   const ordered = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
   const lanes = assignLanes(ordered, x);
   const laneCount = Math.max(1, ...[...lanes.values()].map((lane) => lane + 1));
-  const height = laneCount * LANE_HEIGHT + (laneCount - 1) * LANE_GAP;
+  const axisY = TOP_PADDING + HIT_HEIGHT / 2 + (laneCount - 1) * LANE_STEP;
+  const laneY = (lane: number) => axisY - lane * LANE_STEP;
+  const height = axisY + HIT_HEIGHT / 2 + 4;
   const active = ordered.find((item) => item.id === activeId) ?? null;
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -200,71 +212,85 @@ export function LectureTimeline({
       aria-label="Questions along the lecture. Use the arrow keys to move between them."
       className="flex flex-col gap-2"
     >
-      <div
-        className="relative rounded-lg bg-muted/60 p-1.5"
-        style={{ height: height + 12 }}
-      >
-        <div className="relative h-full">
-          {ticks.map((tick) => (
-            <span
-              key={tick}
-              aria-hidden
-              className="absolute inset-y-0 w-px bg-chart-grid"
-              style={{ left: `${x(tick)}%` }}
-            />
-          ))}
-          {ordered.map((item, index) => {
-            const band = accuracyBand(item.accuracy);
-            const left = x(item.start);
-            const width = Math.max(x(item.end) - left, MIN_WIDTH);
-            const lane = lanes.get(item.id) ?? 0;
-            const label =
-              band === null
-                ? `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: no answers yet.`
-                : `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: ${formatPercent(item.accuracy)} correct of ${pluralize(item.answers, "answer")}, ${ACCURACY_BANDS[band].label.toLowerCase()}.`;
-            return (
-              <button
-                key={item.id}
-                ref={(element) => {
-                  buttons.current[index] = element;
-                }}
-                type="button"
-                tabIndex={index === focusIndex ? 0 : -1}
-                aria-label={`${label}${item.active ? "" : " Hidden."} Open question.`}
-                data-selected={item.id === selectedId ? "" : undefined}
+      <div className="relative mx-1.5" style={{ height }}>
+        {/* The axis and its ticks. */}
+        <span
+          aria-hidden
+          className="absolute inset-x-0 h-0.5 -translate-y-1/2 rounded-full bg-border"
+          style={{ top: axisY }}
+        />
+        {ticks.map((tick) => (
+          <span
+            key={tick}
+            aria-hidden
+            className="absolute h-2 w-px -translate-x-1/2 bg-muted-foreground/40"
+            style={{ left: `${x(tick)}%`, top: axisY + 3 }}
+          />
+        ))}
+
+        {ordered.map((item, index) => {
+          const band = accuracyBand(item.accuracy);
+          const fill = band ? ACCURACY_BANDS[band].fill : null;
+          const left = x(item.start);
+          const width = Math.max(x(item.end) - left, MIN_WIDTH);
+          const dimmed = active !== null && active.id !== item.id;
+          const label =
+            band === null
+              ? `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: no answers yet.`
+              : `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: ${formatPercent(item.accuracy)} correct of ${pluralize(item.answers, "answer")}, ${ACCURACY_BANDS[band].label.toLowerCase()}.`;
+          return (
+            <button
+              key={item.id}
+              ref={(element) => {
+                buttons.current[index] = element;
+              }}
+              type="button"
+              tabIndex={index === focusIndex ? 0 : -1}
+              aria-label={`${label}${item.active ? "" : " Hidden."} Open question.`}
+              data-selected={item.id === selectedId ? "" : undefined}
+              className={cn(
+                "group/item absolute z-10 -translate-y-1/2 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                dimmed && "opacity-35",
+                !item.active && !dimmed && "opacity-45",
+              )}
+              style={{
+                left: `${left}%`,
+                width: `${width}%`,
+                minWidth: MIN_WIDTH_PX,
+                top: laneY(lanes.get(item.id) ?? 0),
+                height: HIT_HEIGHT,
+              }}
+              onClick={() => openQuestion(item.id)}
+              onFocus={() => {
+                setFocusIndex(index);
+                setActiveId(item.id);
+              }}
+              onBlur={() => setActiveId(null)}
+              onMouseEnter={() => setActiveId(item.id)}
+              onMouseLeave={() => setActiveId(null)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+            >
+              {/* The part of the lecture the question asks about. */}
+              <span
+                aria-hidden
                 className={cn(
-                  "absolute rounded-[5px] transition-[filter,box-shadow] outline-none hover:z-10 hover:brightness-110 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card data-selected:z-10 data-selected:ring-2 data-selected:ring-foreground",
-                  band
-                    ? ACCURACY_BANDS[band].fill
-                    : "border border-dashed border-muted-foreground/60 bg-card",
-                  !item.active && "opacity-40",
+                  "absolute inset-x-px top-1/2 h-2 -translate-y-1/2 transition-[height] group-hover/item:h-3 group-focus-visible/item:h-3 group-data-selected/item:outline-2 group-data-selected/item:outline-offset-2 group-data-selected/item:outline-foreground",
+                  fill ??
+                    "border border-dashed border-muted-foreground/70 bg-background",
+                  active?.id === item.id && "h-3",
                 )}
-                style={{
-                  left: `${left}%`,
-                  width: `${width}%`,
-                  top: lane * (LANE_HEIGHT + LANE_GAP),
-                  height: LANE_HEIGHT,
-                }}
-                onClick={() => openQuestion(item.id)}
-                onFocus={() => {
-                  setFocusIndex(index);
-                  setActiveId(item.id);
-                }}
-                onBlur={() => setActiveId(null)}
-                onMouseEnter={() => setActiveId(item.id)}
-                onMouseLeave={() => setActiveId(null)}
-                onKeyDown={(event) => onKeyDown(event, index)}
               />
-            );
-          })}
-          {active && (
-            <ItemTooltip
-              item={active}
-              x={x((active.start + active.end) / 2)}
-              top={(lanes.get(active.id) ?? 0) * (LANE_HEIGHT + LANE_GAP)}
-            />
-          )}
-        </div>
+            </button>
+          );
+        })}
+
+        {active && (
+          <ItemTooltip
+            item={active}
+            x={x((active.start + active.end) / 2)}
+            top={laneY(lanes.get(active.id) ?? 0) - HIT_HEIGHT / 2}
+          />
+        )}
       </div>
 
       <div aria-hidden className="relative mx-1.5 h-4">
