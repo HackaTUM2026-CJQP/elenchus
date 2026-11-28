@@ -15,12 +15,12 @@ export default function LectureNotFound() {
       <div className="flex max-w-md flex-col gap-1">
         <h1 className="font-medium">Lecture not found</h1>
         <p className="text-sm text-muted-foreground">
-          This lecture hasn&apos;t been imported yet. Import it with its TUM
-          Live link.
+          This lecture hasn&apos;t been imported yet. Import it from the
+          overview with its TUM Live link.
         </p>
       </div>
       <Link href="/" className={cn(buttonVariants({ variant: "outline" }))}>
-        Back to the dashboard
+        Back to all lectures
       </Link>
     </div>
   );

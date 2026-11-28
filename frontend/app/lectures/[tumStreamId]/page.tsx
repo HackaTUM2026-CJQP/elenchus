@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { KpiStrip } from "@/components/analytics/kpi-strip";
+import { LectureTimelineCard } from "@/components/analytics/lecture-timeline-card";
+import { NeedsAttention } from "@/components/analytics/needs-attention";
 import { ErrorState } from "@/components/error-state";
 import { LectureHeader } from "@/components/lectures/lecture-header";
 import { QuestionBrowser } from "@/components/questions/question-browser";
@@ -38,11 +41,16 @@ export default async function LecturePage({ params }: LecturePageProps) {
   if (result.data === null) {
     notFound();
   }
-  const { lecture, questions } = result.data;
+  const { lecture, questions, analytics } = result.data;
 
   return (
-    <div className="flex flex-col gap-8">
-      <LectureHeader lecture={lecture} />
+    <div className="flex flex-col gap-10 sm:gap-12">
+      <div className="flex flex-col gap-6">
+        <LectureHeader lecture={lecture} />
+        <KpiStrip analytics={analytics} />
+      </div>
+      <LectureTimelineCard lecture={lecture} questions={questions} />
+      <NeedsAttention items={analytics.needs_attention} questions={questions} />
       <QuestionBrowser lecture={lecture} questions={questions} />
     </div>
   );
