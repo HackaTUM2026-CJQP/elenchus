@@ -416,6 +416,7 @@ def lecture_row(tum_stream_id: int) -> dict[str, Any] | None:
 
 
 TABLES = (
+    "question_feedback",
     "anonymous_attempts",
     "question_rephrases",
     "questions",

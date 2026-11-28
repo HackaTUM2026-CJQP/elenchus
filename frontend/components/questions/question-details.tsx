@@ -10,6 +10,8 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   PlayIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
   Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -46,6 +49,8 @@ import { answeredCount } from "@/lib/accuracy";
 import { deleteQuestion } from "@/lib/actions/questions";
 import type { QuestionWithStats } from "@/lib/api-client";
 import {
+  feedbackReasonLabel,
+  formatDateTime,
   formatPercent,
   formatTimestamp,
   humanizeTopic,
@@ -243,6 +248,79 @@ export function QuestionDetails({
             correctOptionIndex={question.correct_option_index}
             choiceCounts={stats.choice_counts}
           />
+        </Section>
+
+        <Section
+          title="Student feedback"
+          aside={
+            stats.thumbs_up > 0 || stats.thumbs_down > 0 ? (
+              <span className="inline-flex items-center gap-3 text-caption tabular-nums">
+                <span className="inline-flex items-center gap-1 text-foreground">
+                  <ThumbsUpIcon
+                    className="size-3.5 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden
+                  />
+                  {stats.thumbs_up}
+                </span>
+                <span className="text-status-critical inline-flex items-center gap-1">
+                  <ThumbsDownIcon className="size-3.5" aria-hidden />
+                  {stats.thumbs_down}
+                </span>
+              </span>
+            ) : (
+              <span className="text-caption text-muted-foreground">
+                No feedback yet
+              </span>
+            )
+          }
+        >
+          {stats.downvote_reasons.length === 0 &&
+          stats.downvote_comments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {stats.thumbs_up > 0 || stats.thumbs_down > 0
+                ? "No specific issue reasons or notes were added."
+                : "Thumbs up and thumbs down ratings from students appear here."}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {stats.downvote_reasons.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {stats.downvote_reasons.map((entry) => (
+                    <Badge
+                      key={entry.reason}
+                      variant="outline"
+                      className="h-6 gap-1.5 px-2.5 text-xs"
+                    >
+                      <span>{feedbackReasonLabel(entry.reason)}</span>
+                      <span className="font-semibold tabular-nums">
+                        {entry.count}
+                      </span>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              {stats.downvote_comments.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {stats.downvote_comments.map((item, index) => (
+                    <li
+                      key={`${item.updated_at}-${index}`}
+                      className="rounded-lg border bg-muted/30 px-3 py-2 text-sm"
+                    >
+                      <p className="leading-relaxed text-foreground">
+                        {item.comment}
+                      </p>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+                        {item.reason && (
+                          <span>{feedbackReasonLabel(item.reason)}</span>
+                        )}
+                        <span>{formatDateTime(item.updated_at)}</span>
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </Section>
 
         <Section title="In the quiz">

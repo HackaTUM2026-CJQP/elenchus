@@ -262,6 +262,10 @@ class TestAnalytics:
             "skipped": 0,
             "rewatched_before_answer": 0,
             "choice_counts": [1, 1, 2, 1],
+            "thumbs_up": 0,
+            "thumbs_down": 0,
+            "downvote_reasons": [],
+            "downvote_comments": [],
         }
 
     def test_without_attempts(
@@ -289,3 +293,159 @@ class TestAnalytics:
 
     def test_unknown_lecture(self, client: TestClient, db: Connection[DictRow]) -> None:
         assert client.get("/api/lectures/999/analytics").status_code == 404
+
+
+def feedback(
+    client: TestClient,
+    question_id: UUID,
+    vote: str,
+    *,
+    reason: str | None = None,
+    comment: str | None = None,
+    install: str | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "dedup_key": dedup_key(install or f"install-{next(_installs)}", question_id),
+        "vote": vote,
+    }
+    if reason is not None:
+        payload["reason"] = reason
+    if comment is not None:
+        payload["comment"] = comment
+    response = client.post(f"/api/questions/{question_id}/feedback", json=payload)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+class TestFeedback:
+    def test_vote_upsert_switch_and_delete(
+        self, client: TestClient, db: Connection[DictRow], lecture: UUID
+    ) -> None:
+        q1 = insert_question(db, lecture, answer=300)
+        q2 = insert_question(db, lecture, answer=600)
+
+        first = feedback(client, q1, "up", install="student-a")
+        assert first == {
+            "question_id": str(q1),
+            "vote": "up",
+            "thumbs_up": 1,
+            "thumbs_down": 0,
+        }
+
+        # Same install switches from up to down with a reason and comment.
+        switched = feedback(
+            client,
+            q1,
+            "down",
+            reason="unclear_wording",
+            comment="  Options B and C overlap  ",
+            install="student-a",
+        )
+        assert switched == {
+            "question_id": str(q1),
+            "vote": "down",
+            "thumbs_up": 0,
+            "thumbs_down": 1,
+        }
+
+        # Second student also downvotes without comment.
+        feedback(client, q1, "down", reason="unclear_wording", install="student-b")
+        # Third student upvotes q1 and downvotes q2.
+        feedback(client, q1, "up", install="student-c")
+        feedback(
+            client,
+            q2,
+            "down",
+            reason="wrong_or_ambiguous",
+            comment="Sign is flipped",
+            install="student-a",
+        )
+
+        analytics = client.get(f"/api/lectures/{STREAM}/analytics").json()
+        by_id = {item["question_id"]: item for item in analytics["questions"]}
+        assert by_id[str(q1)]["thumbs_up"] == 1
+        assert by_id[str(q1)]["thumbs_down"] == 2
+        assert by_id[str(q1)]["downvote_reasons"] == [
+            {"reason": "unclear_wording", "count": 2}
+        ]
+        assert len(by_id[str(q1)]["downvote_comments"]) == 1
+        assert by_id[str(q1)]["downvote_comments"][0]["comment"] == (
+            "Options B and C overlap"
+        )
+        assert by_id[str(q1)]["downvote_comments"][0]["reason"] == "unclear_wording"
+
+        # Questions endpoint includes the same stats for the lecturer drawer.
+        q_stats = {
+            q["id"]: q["stats"]
+            for q in client.get(f"/api/lectures/{STREAM}/questions").json()
+        }
+        assert q_stats[str(q1)]["thumbs_up"] == 1
+        assert q_stats[str(q1)]["thumbs_down"] == 2
+        assert q_stats[str(q1)]["downvote_reasons"] == [
+            {"reason": "unclear_wording", "count": 2}
+        ]
+        assert len(q_stats[str(q1)]["downvote_comments"]) == 1
+
+        # Switching back to thumbs-up clears the previous downvote reason/comment.
+        feedback(client, q1, "up", install="student-a")
+        after_up = client.get(f"/api/lectures/{STREAM}/analytics").json()["questions"][
+            0
+        ]
+        assert (after_up["thumbs_up"], after_up["thumbs_down"]) == (2, 1)
+        assert after_up["downvote_reasons"] == [
+            {"reason": "unclear_wording", "count": 1}
+        ]
+        assert after_up["downvote_comments"] == []
+
+        # Removing a vote deletes it cleanly.
+        deleted = client.delete(
+            f"/api/questions/{q1}/feedback",
+            params={"dedup_key": dedup_key("student-b", q1)},
+        )
+        assert deleted.status_code == 200
+        assert deleted.json() == {
+            "question_id": str(q1),
+            "thumbs_up": 2,
+            "thumbs_down": 0,
+        }
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"dedup_key": "short", "vote": "up"},
+            {"dedup_key": "a" * 64, "vote": "sideways"},
+            {"dedup_key": "a" * 64, "vote": "down", "reason": "made_up"},
+            {"dedup_key": "a" * 64, "vote": "down", "comment": "x" * 501},
+        ],
+    )
+    def test_invalid_feedback_is_422(
+        self,
+        client: TestClient,
+        db: Connection[DictRow],
+        lecture: UUID,
+        body: dict[str, Any],
+    ) -> None:
+        question_id = insert_question(db, lecture)
+        response = client.post(f"/api/questions/{question_id}/feedback", json=body)
+        assert response.status_code == 422
+        assert count(db, "SELECT count(*) FROM question_feedback") == 0
+
+    def test_unknown_question(
+        self, client: TestClient, db: Connection[DictRow]
+    ) -> None:
+        missing = uuid4()
+        key = "a" * 64
+        assert (
+            client.post(
+                f"/api/questions/{missing}/feedback",
+                json={"dedup_key": key, "vote": "up"},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.delete(
+                f"/api/questions/{missing}/feedback",
+                params={"dedup_key": key},
+            ).status_code
+            == 404
+        )

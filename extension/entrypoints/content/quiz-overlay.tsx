@@ -2,7 +2,7 @@
  * The quiz card in the middle of the paused player: one question at a time
  * with instant feedback, then the block summary ("2 of 3 correct").
  */
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { cn } from "cn";
 import {
@@ -24,7 +24,7 @@ import {
   type QuizFlowState,
   type QuizQuestion,
 } from "@/lib/quiz/quiz-flow";
-import type { LectureScore } from "@/lib/session-store";
+import type { LectureScore, QuestionFeedbackRecord } from "@/lib/session-store";
 
 import {
   AccuracyMeter,
@@ -37,12 +37,18 @@ import {
   ResultList,
 } from "./answer-ui";
 import { isOwnEnterTarget, isPlainKey, trapTab } from "./dialog-keys";
+import {
+  DownvoteReasonPanel,
+  QuestionFeedbackCorner,
+} from "./question-feedback";
 import type { ContentActions } from "./store";
 
 export interface QuizOverlayProps {
   quiz: QuizFlowState;
   /** The student's score on the whole lecture so far. */
   lectureScore: LectureScore;
+  /** Student's feedback per question ID, stored locally. */
+  feedbackByQuestion: Record<string, QuestionFeedbackRecord>;
   /** Changes when the card should take the focus again. */
   focusKey: number;
   actions: ContentActions;
@@ -62,6 +68,7 @@ const OPTION_KEYS: Record<string, number> = {
 export function QuizOverlay({
   quiz,
   lectureScore,
+  feedbackByQuestion,
   focusKey,
   actions,
 }: QuizOverlayProps) {
@@ -129,9 +136,11 @@ export function QuizOverlay({
           />
         ) : question ? (
           <QuestionView
+            key={question.id}
             quiz={quiz}
             question={question}
             lectureScore={lectureScore}
+            feedback={feedbackByQuestion[question.id]}
             titleId={titleId}
             focusKey={focusKey}
             actions={actions}
@@ -211,6 +220,7 @@ function QuestionView({
   quiz,
   question,
   lectureScore,
+  feedback,
   titleId,
   focusKey,
   actions,
@@ -218,12 +228,14 @@ function QuestionView({
   quiz: QuizFlowState;
   question: QuizQuestion;
   lectureScore: LectureScore;
+  feedback: QuestionFeedbackRecord | undefined;
   titleId: string;
   focusKey: number;
   actions: ContentActions;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const [reasonOpen, setReasonOpen] = useState(false);
   const answered = quiz.phase === "feedback";
   const isLast =
     quiz.results.findIndex(
@@ -255,6 +267,20 @@ function QuestionView({
         </div>
         <div className="flex items-center gap-1.5">
           <SourceBadge question={question} />
+          {answered ? (
+            <QuestionFeedbackCorner
+              questionId={question.id}
+              feedback={feedback}
+              onSubmit={(id, payload) => {
+                setReasonOpen(payload.vote === "down");
+                actions.submitFeedback(id, payload);
+              }}
+              onClear={(id) => {
+                setReasonOpen(false);
+                actions.clearFeedback(id);
+              }}
+            />
+          ) : null}
           <ScoreChip score={lectureScore} />
         </div>
       </div>
@@ -267,6 +293,17 @@ function QuestionView({
         >
           {question.question_text}
         </h2>
+
+        {answered ? (
+          <DownvoteReasonPanel
+            key={`${question.id}-${feedback?.vote ?? "none"}`}
+            questionId={question.id}
+            feedback={feedback}
+            open={reasonOpen}
+            onClose={() => setReasonOpen(false)}
+            onSubmit={(id, payload) => actions.submitFeedback(id, payload)}
+          />
+        ) : null}
 
         <div
           role="group"
@@ -302,6 +339,19 @@ function QuestionView({
               correct={correct}
               correctLetter={OPTION_LETTERS[correctDisplay] ?? ""}
               explanation={question.explanation}
+              action={
+                feedback?.vote === "down" && !reasonOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setReasonOpen(true)}
+                    className="rounded px-1.5 py-0.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+                  >
+                    {feedback.reason || feedback.comment
+                      ? "Edit reason"
+                      : "Add reason"}
+                  </button>
+                ) : null
+              }
             />
           ) : null}
         </div>

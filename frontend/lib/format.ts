@@ -1,4 +1,20 @@
+import type { FeedbackReasonCount } from "@/lib/api-client";
+
 const TUM_LIVE_ORIGIN = "https://live.rbg.tum.de";
+
+const FEEDBACK_REASON_LABELS: Record<FeedbackReasonCount["reason"], string> = {
+  unclear_wording: "Unclear wording",
+  wrong_or_ambiguous: "Wrong or ambiguous",
+  off_topic: "Off-topic",
+  too_easy: "Too easy",
+  other: "Other",
+};
+
+export function feedbackReasonLabel(
+  reason: FeedbackReasonCount["reason"],
+): string {
+  return FEEDBACK_REASON_LABELS[reason];
+}
 
 export const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 

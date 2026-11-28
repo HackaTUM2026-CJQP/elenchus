@@ -5,6 +5,8 @@
  * wrong TUM orange with a cross, like the accuracy colors of the lecturer
  * dashboard; a word always goes with the color.
  */
+import type { ReactNode } from "react";
+
 import { cn } from "cn";
 import { Check, CircleCheck, CircleMinus, CircleX, X } from "lucide-react";
 
@@ -117,13 +119,23 @@ export function FeedbackNote({
   correctLetter,
   explanation,
   lang,
+  action,
 }: {
   correct: boolean;
   correctLetter: string;
   explanation: string | null | undefined;
   lang?: string;
+  /** A small control at the end of the title line (e.g. "Add reason"). */
+  action?: ReactNode;
 }) {
   const Icon = correct ? CircleCheck : CircleX;
+  const title = (
+    <p className="font-semibold">
+      {correct
+        ? "Correct!"
+        : `Not quite. The correct answer is ${correctLetter}.`}
+    </p>
+  );
   return (
     <div className="flex gap-3 rounded-lg bg-muted px-4 py-3 text-sm">
       <Icon
@@ -133,12 +145,15 @@ export function FeedbackNote({
           correct ? "text-correct" : "text-wrong-ink",
         )}
       />
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="font-semibold">
-          {correct
-            ? "Correct!"
-            : `Not quite. The correct answer is ${correctLetter}.`}
-        </p>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {action ? (
+          <div className="flex items-start justify-between gap-2">
+            {title}
+            {action}
+          </div>
+        ) : (
+          title
+        )}
         {explanation ? (
           <p lang={lang} className="leading-relaxed text-muted-foreground">
             {explanation}

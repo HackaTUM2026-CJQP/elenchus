@@ -222,6 +222,11 @@ class TestTurningQuizzesOff:
                     "is_correct": False,
                 },
             ),
+            (
+                "POST",
+                f"/api/questions/{FINALLY}/feedback",
+                {"dedup_key": "a" * 64, "vote": "down", "reason": "off_topic"},
+            ),
             ("POST", f"/api/questions/{FINALLY}/rephrase", {}),
             ("POST", f"/api/lectures/{DEMO}/weak-spot-questions", {}),
             ("POST", f"/api/lectures/{DEMO}/explain", {"current_time_sec": 1200}),

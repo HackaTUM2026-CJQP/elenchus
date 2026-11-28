@@ -1,22 +1,27 @@
 """Models of the `analytics` endpoints. Attempts are anonymous: a per-install,
 per-question hash is the only key, so they can't be linked across questions."""
 
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.models import OPTION_COUNT
-from app.schemas.common import OptionIndex
+from app.models import OPTION_COUNT, FeedbackReason, FeedbackVote
+from app.schemas.common import FeedbackCommentOut, FeedbackReasonCount, OptionIndex
 
-
-class AttemptCreate(BaseModel):
-    dedup_key: str = Field(
+DedupKey = Annotated[
+    str,
+    Field(
         min_length=16,
         max_length=64,
         pattern=r"^[A-Za-z0-9_-]+$",
         description='hex(SHA-256(<random install id> + ":" + question_id))',
-    )
+    ),
+]
+
+
+class AttemptCreate(BaseModel):
+    dedup_key: DedupKey
     selected_option_index: OptionIndex | None = Field(
         default=None,
         description="Index into the question's stored options; null when skipped.",
@@ -34,6 +39,34 @@ class AttemptCreate(BaseModel):
 
 class AttemptRecorded(BaseModel):
     recorded: bool = Field(description="False when this install already answered.")
+
+
+class FeedbackCreate(BaseModel):
+    dedup_key: DedupKey
+    vote: FeedbackVote
+    reason: FeedbackReason | None = None
+    comment: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _normalize_downvote_details(self) -> Self:
+        if self.vote != "down":
+            self.reason = None
+            self.comment = None
+            return self
+        if self.comment is not None:
+            stripped = self.comment.strip()
+            self.comment = stripped or None
+        return self
+
+
+class FeedbackCounts(BaseModel):
+    question_id: UUID
+    thumbs_up: int
+    thumbs_down: int
+
+
+class FeedbackRecorded(FeedbackCounts):
+    vote: FeedbackVote
 
 
 class NeedsAttentionItem(BaseModel):
@@ -62,6 +95,10 @@ class QuestionAnalytics(BaseModel):
         max_length=OPTION_COUNT,
         description="Share of answered attempts per option (0 without answers).",
     )
+    thumbs_up: int
+    thumbs_down: int
+    downvote_reasons: list[FeedbackReasonCount]
+    downvote_comments: list[FeedbackCommentOut]
 
 
 class AnalyticsOut(BaseModel):

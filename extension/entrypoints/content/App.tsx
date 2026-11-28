@@ -44,6 +44,7 @@ export function App({
         <QuizOverlay
           quiz={quiz}
           lectureScore={lectureScore}
+          feedbackByQuestion={session?.feedback ?? {}}
           focusKey={focusKey}
           actions={actions}
         />

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.models import OPTION_COUNT, QuestionSource
+from app.models import OPTION_COUNT, FeedbackReason, QuestionSource
 
 # Stream IDs are bigint in Postgres; clients (JavaScript) need exact integers.
 MAX_STREAM_ID = 2**53 - 1
@@ -96,6 +96,17 @@ class QuestionOut(BaseModel):
     updated_at: datetime
 
 
+class FeedbackReasonCount(BaseModel):
+    reason: FeedbackReason
+    count: int
+
+
+class FeedbackCommentOut(BaseModel):
+    reason: FeedbackReason | None = None
+    comment: str
+    updated_at: datetime
+
+
 class QuestionStats(BaseModel):
     attempts: int
     correct: int
@@ -105,6 +116,10 @@ class QuestionStats(BaseModel):
     skipped: int
     rewatched_before_answer: int
     choice_counts: list[int] = Field(min_length=OPTION_COUNT, max_length=OPTION_COUNT)
+    thumbs_up: int
+    thumbs_down: int
+    downvote_reasons: list[FeedbackReasonCount]
+    downvote_comments: list[FeedbackCommentOut]
 
 
 class QuestionWithStats(QuestionOut):

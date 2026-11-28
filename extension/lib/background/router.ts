@@ -17,6 +17,7 @@
 import type {
   ChatMessageIn,
   ExplainRequest,
+  FeedbackCreate,
   IngestRequest,
   PlaylistUrls,
   Silence,
@@ -41,6 +42,7 @@ import {
   type AttemptPayload,
   type BackgroundMessageType,
   type BackgroundResponses,
+  type FeedbackPayload,
   type MessageResult,
 } from "@/lib/messaging";
 import { getSettings } from "@/lib/settings";
@@ -188,6 +190,47 @@ function attemptPayload(value: unknown): AttemptPayload {
   };
 }
 
+const FEEDBACK_REASONS = new Set<NonNullable<FeedbackCreate["reason"]>>([
+  "unclear_wording",
+  "wrong_or_ambiguous",
+  "off_topic",
+  "too_easy",
+  "other",
+]);
+
+function feedbackPayload(value: unknown): FeedbackPayload {
+  if (!isRecord(value)) {
+    invalid("feedback", "an object");
+  }
+  const vote = value.vote;
+  if (vote !== "up" && vote !== "down") {
+    invalid("feedback.vote", '"up" or "down"');
+  }
+  let reason: FeedbackPayload["reason"] = null;
+  if (value.reason !== undefined && value.reason !== null) {
+    if (
+      typeof value.reason !== "string" ||
+      !FEEDBACK_REASONS.has(
+        value.reason as NonNullable<FeedbackCreate["reason"]>,
+      )
+    ) {
+      invalid("feedback.reason", "a valid feedback reason");
+    }
+    reason = value.reason as FeedbackPayload["reason"];
+  }
+  let comment: string | null = null;
+  if (value.comment !== undefined && value.comment !== null) {
+    if (typeof value.comment !== "string") {
+      invalid("feedback.comment", "text");
+    }
+    const trimmed = value.comment.trim().slice(0, 500);
+    comment = trimmed || null;
+  }
+  return vote === "down"
+    ? { vote, reason, comment }
+    : { vote, reason: null, comment: null };
+}
+
 function weakSpotBody(value: unknown): WeakSpotRequest {
   if (!isRecord(value)) {
     invalid("request", "an object");
@@ -298,6 +341,26 @@ const handlers: Handlers = {
         { question_id, attemptCreate: { dedup_key, ...attempt } },
         { signal },
       ),
+    );
+  },
+
+  submitFeedback: async (message) => {
+    const question_id = questionId(message.question_id);
+    const feedback = feedbackPayload(message.feedback);
+    const dedup_key = await getDedupKey(question_id);
+    return callBackend(DEFAULT_TIMEOUT_MS, (signal) =>
+      api.analytics.submitFeedback(
+        { question_id, feedbackCreate: { dedup_key, ...feedback } },
+        { signal },
+      ),
+    );
+  },
+
+  deleteFeedback: async (message) => {
+    const question_id = questionId(message.question_id);
+    const dedup_key = await getDedupKey(question_id);
+    return callBackend(DEFAULT_TIMEOUT_MS, (signal) =>
+      api.analytics.deleteFeedback({ question_id, dedup_key }, { signal }),
     );
   },
 

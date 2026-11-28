@@ -13,6 +13,8 @@ import {
   PlayIcon,
   SearchIcon,
   SearchXIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -58,8 +60,9 @@ import {
 } from "@/lib/question-selection";
 import { cn } from "@/lib/utils";
 
-type Filter = "all" | "attention" | "unverified" | "mandatory" | "hidden";
-type Sort = "time" | "accuracy" | "answers";
+type Filter =
+  "all" | "attention" | "downvoted" | "unverified" | "mandatory" | "hidden";
+type Sort = "time" | "accuracy" | "answers" | "downvoted";
 
 const FILTERS: {
   value: Filter;
@@ -68,6 +71,11 @@ const FILTERS: {
 }[] = [
   { value: "all", label: "All", test: () => true },
   { value: "attention", label: "Needs attention", test: needsAttention },
+  {
+    value: "downvoted",
+    label: "Downvoted",
+    test: (question) => question.stats.thumbs_down > 0,
+  },
   {
     value: "unverified",
     label: "Unverified",
@@ -85,6 +93,7 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "time", label: "Lecture time" },
   { value: "accuracy", label: "Lowest accuracy" },
   { value: "answers", label: "Most answers" },
+  { value: "downvoted", label: "Most downvoted" },
 ];
 
 function compare(sort: Sort) {
@@ -101,6 +110,12 @@ function compare(sort: Sort) {
     if (sort === "answers") {
       const difference = answeredCount(b) - answeredCount(a);
       if (difference !== 0) return difference;
+    }
+    if (sort === "downvoted") {
+      const downDiff = b.stats.thumbs_down - a.stats.thumbs_down;
+      if (downDiff !== 0) return downDiff;
+      const upDiff = a.stats.thumbs_up - b.stats.thumbs_up;
+      if (upDiff !== 0) return upDiff;
     }
     return a.answer_timestamp_sec - b.answer_timestamp_sec;
   };
@@ -128,6 +143,51 @@ function EmptyQuestions({ lecture }: { lecture: LectureSummary }) {
   );
 }
 
+function FeedbackCounts({
+  thumbsUp,
+  thumbsDown,
+}: {
+  thumbsUp: number;
+  thumbsDown: number;
+}) {
+  if (thumbsUp === 0 && thumbsDown === 0) {
+    return (
+      <span className="hidden text-caption text-muted-foreground @4xl/main:inline">
+        —<span className="sr-only">No feedback yet</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-2 text-caption tabular-nums">
+      <span
+        className={cn(
+          "inline-flex items-center gap-1",
+          thumbsUp > 0 ? "text-foreground" : "text-muted-foreground",
+        )}
+        aria-label={`${thumbsUp} thumbs up`}
+      >
+        <ThumbsUpIcon
+          className="size-3.5 text-emerald-600 dark:text-emerald-400"
+          aria-hidden
+        />
+        {thumbsUp}
+      </span>
+      <span
+        className={cn(
+          "inline-flex items-center gap-1",
+          thumbsDown > 0
+            ? "text-status-critical font-medium"
+            : "text-muted-foreground",
+        )}
+        aria-label={`${thumbsDown} thumbs down`}
+      >
+        <ThumbsDownIcon className="size-3.5" aria-hidden />
+        {thumbsDown}
+      </span>
+    </span>
+  );
+}
+
 function QuestionRow({
   question,
   courseSlug,
@@ -143,7 +203,7 @@ function QuestionRow({
     <li
       data-question-row
       data-selected={selected ? "" : undefined}
-      className="group/row relative flex gap-3 px-4 py-3 transition-colors hover:bg-muted/60 sm:px-5 @4xl/main:grid @4xl/main:grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] @4xl/main:items-center @4xl/main:gap-x-4 data-selected:bg-primary/[0.07]"
+      className="group/row relative flex gap-3 px-4 py-3 transition-colors hover:bg-muted/60 sm:px-5 @4xl/main:grid @4xl/main:grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_6.5rem_4.5rem] @4xl/main:items-center @4xl/main:gap-x-4 data-selected:bg-primary/[0.07]"
     >
       <div className="w-14 shrink-0 @4xl/main:w-auto">
         <a
@@ -197,6 +257,10 @@ function QuestionRow({
           <AccuracyMeter
             fraction={answered > 0 ? question.stats.accuracy : null}
             className="w-28 @4xl/main:w-auto"
+          />
+          <FeedbackCounts
+            thumbsUp={question.stats.thumbs_up}
+            thumbsDown={question.stats.thumbs_down}
           />
           <span
             className={cn(
@@ -377,12 +441,13 @@ export function QuestionBrowser({
 
           <div
             aria-hidden
-            className="hidden grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] gap-x-4 border-b bg-muted/40 px-5 py-2 text-caption text-muted-foreground @4xl/main:grid"
+            className="hidden grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_6.5rem_4.5rem] gap-x-4 border-b bg-muted/40 px-5 py-2 text-caption text-muted-foreground @4xl/main:grid"
           >
             <span>Time</span>
             <span>Question</span>
             <span>Status</span>
             <span>Accuracy</span>
+            <span>Feedback</span>
             <span className="text-right">Answers</span>
           </div>
           {visible.length === 0 ? (

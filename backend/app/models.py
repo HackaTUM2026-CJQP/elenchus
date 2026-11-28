@@ -9,8 +9,8 @@ the data relies on is therefore enforced by Postgres itself:
   for timestamps, and literal values for statuses, flags and counters, so an
   `INSERT` may leave those columns out.
 - `updated_at` is maintained by the trigger function `set_updated_at()`,
-  which runs before every `UPDATE` that changes a row of `lectures` or
-  `questions`. SQL updates don't need to set it.
+  which runs before every `UPDATE` that changes a row of `lectures`,
+  `questions` or `question_feedback`. SQL updates don't need to set it.
 - Enum-like columns are `VARCHAR` with a `CHECK` constraint instead of a
   Postgres `ENUM` type (a new value is a one-line migration); numeric ranges
   and the four answer options are checked as well.
@@ -39,10 +39,20 @@ LectureStatus = Literal[
 ]
 Language = Literal["de", "en"]
 QuestionSource = Literal["ai", "lecturer"]
+FeedbackVote = Literal["up", "down"]
+FeedbackReason = Literal[
+    "unclear_wording",
+    "wrong_or_ambiguous",
+    "off_topic",
+    "too_easy",
+    "other",
+]
 
 LECTURE_STATUSES: tuple[LectureStatus, ...] = get_args(LectureStatus)
 LANGUAGES: tuple[Language, ...] = get_args(Language)
 QUESTION_SOURCES: tuple[QuestionSource, ...] = get_args(QuestionSource)
+FEEDBACK_VOTES: tuple[FeedbackVote, ...] = get_args(FeedbackVote)
+FEEDBACK_REASONS: tuple[FeedbackReason, ...] = get_args(FeedbackReason)
 
 OPTION_COUNT = 4
 """Every question and rephrase has exactly four answer options."""
@@ -281,6 +291,12 @@ class Question(Base):
         passive_deletes=True,
         order_by="AnonymousAttempt.id",
     )
+    feedback: Mapped[list[QuestionFeedback]] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="QuestionFeedback.id",
+    )
 
 
 class QuestionRephrase(Base):
@@ -336,6 +352,33 @@ class AnonymousAttempt(Base):
     question: Mapped[Question] = relationship(back_populates="attempts")
 
 
+class QuestionFeedback(Base):
+    """Anonymous thumbs-up / thumbs-down rating per install and question."""
+
+    __tablename__ = "question_feedback"
+    __table_args__ = (
+        sa.UniqueConstraint("question_id", "dedup_key"),
+        _one_of("vote", FEEDBACK_VOTES),
+        sa.CheckConstraint(
+            sa.column("reason").is_(None) | sa.column("reason").in_(FEEDBACK_REASONS),
+            name="reason_valid",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("questions.id", ondelete="CASCADE")
+    )
+    dedup_key: Mapped[str] = mapped_column(sa.String(64))
+    vote: Mapped[str] = mapped_column(sa.String(8))
+    reason: Mapped[str | None] = mapped_column(sa.String(32))
+    comment: Mapped[str | None] = mapped_column(sa.Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+
+    question: Mapped[Question] = relationship(back_populates="feedback")
+
+
 # updated_at maintenance. The initial migration creates the same function and
 # triggers; these DDL events give `Base.metadata.create_all()` the same schema.
 SET_UPDATED_AT_FUNCTION = """\
@@ -353,7 +396,11 @@ UPDATED_AT_TRIGGER = (
     "EXECUTE FUNCTION set_updated_at()"
 )
 
-TABLES_WITH_UPDATED_AT = (Lecture.__table__, Question.__table__)
+TABLES_WITH_UPDATED_AT = (
+    Lecture.__table__,
+    Question.__table__,
+    QuestionFeedback.__table__,
+)
 
 sa.event.listen(
     Base.metadata,
