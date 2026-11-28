@@ -208,7 +208,7 @@ export function QuestionFormDialog(props: QuestionFormDialogProps) {
                           String(index) === initialValues.correct_option_index
                         }
                         aria-label={`Option ${letter} is the correct answer`}
-                        className="size-4 shrink-0 cursor-pointer accent-emerald-600"
+                        className="size-4 shrink-0 cursor-pointer accent-primary"
                         disabled={pending}
                       />
                       <span
@@ -402,7 +402,7 @@ export function QuestionFormDialog(props: QuestionFormDialogProps) {
                 <input
                   type="checkbox"
                   name="is_pinned_mandatory"
-                  className="mt-0.5 size-4 cursor-pointer accent-violet-600"
+                  className="mt-0.5 size-4 cursor-pointer accent-primary"
                   disabled={pending}
                 />
                 <span className="flex flex-col gap-0.5">

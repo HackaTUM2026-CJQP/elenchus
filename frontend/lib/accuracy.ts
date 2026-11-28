@@ -10,21 +10,25 @@ export const NEEDS_ATTENTION_MIN_ANSWERS = 3;
 export type AccuracyBand = "weak" | "mixed" | "solid";
 
 /**
- * The one accuracy scale of the dashboard. The fill classes use the status
- * colors and always sit next to the percentage, so color is never the only
- * cue.
+ * The one accuracy scale of the dashboard: TUM orange below 45 %, light TUM
+ * blue up to 70 %, TUM blue from 70 %. The fill classes always sit next to the
+ * percentage, so color is never the only cue.
  */
 export const ACCURACY_BANDS: Record<
   AccuracyBand,
   { label: string; range: string; fill: string }
 > = {
-  weak: {
-    label: "Needs attention",
-    range: "Below 45%",
-    fill: "bg-status-critical",
+  weak: { label: "To revisit", range: "Below 45%", fill: "bg-accuracy-weak" },
+  mixed: {
+    label: "Partly understood",
+    range: "45–70%",
+    fill: "bg-accuracy-mixed",
   },
-  mixed: { label: "Mixed", range: "45–70%", fill: "bg-status-warning" },
-  solid: { label: "Solid", range: "70% or more", fill: "bg-status-good" },
+  solid: {
+    label: "Understood",
+    range: "70% or more",
+    fill: "bg-accuracy-solid",
+  },
 };
 
 export function accuracyBand(

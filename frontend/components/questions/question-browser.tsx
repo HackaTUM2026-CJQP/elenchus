@@ -24,6 +24,7 @@ import {
   QuestionStatusBadges,
   type QuestionFlags,
 } from "@/components/questions/question-status-badges";
+import { SectionCard } from "@/components/section-card";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -114,7 +115,7 @@ function EmptyQuestions({ lecture }: { lecture: LectureSummary }) {
       ? "No questions could be generated because processing failed. You can still add your own questions."
       : "This lecture has no questions yet. Add your own to build a quiz.";
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-12 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
       <Icon
         className={cn(
           "size-6 text-muted-foreground",
@@ -142,9 +143,9 @@ function QuestionRow({
     <li
       data-question-row
       data-selected={selected ? "" : undefined}
-      className="group/row relative flex gap-3 px-4 py-3 transition-colors hover:bg-muted/60 lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] lg:items-center lg:gap-x-4 lg:px-5 data-selected:bg-primary/[0.07]"
+      className="group/row relative flex gap-3 px-4 py-3 transition-colors hover:bg-muted/60 sm:px-5 @4xl/main:grid @4xl/main:grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] @4xl/main:items-center @4xl/main:gap-x-4 data-selected:bg-primary/[0.07]"
     >
-      <div className="w-14 shrink-0 lg:w-auto">
+      <div className="w-14 shrink-0 @4xl/main:w-auto">
         <a
           href={tumLiveUrl(
             courseSlug,
@@ -164,7 +165,7 @@ function QuestionRow({
         </a>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2 lg:contents">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 @4xl/main:contents">
         <div
           className={cn(
             "flex min-w-0 flex-col gap-1",
@@ -188,23 +189,25 @@ function QuestionRow({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 empty:hidden lg:empty:block">
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden @4xl/main:empty:block">
           <QuestionStatusBadges flags={question} />
         </div>
 
-        <div className="flex items-center gap-4 lg:contents">
+        <div className="flex items-center gap-4 @4xl/main:contents">
           <AccuracyMeter
             fraction={answered > 0 ? question.stats.accuracy : null}
-            className="w-28 lg:w-auto"
+            className="w-28 @4xl/main:w-auto"
           />
           <span
             className={cn(
-              "text-caption text-muted-foreground tabular-nums lg:text-right lg:text-sm",
-              answered > 0 ? "lg:text-foreground" : "max-lg:hidden",
+              "text-caption text-muted-foreground tabular-nums @4xl/main:text-right @4xl/main:text-sm",
+              answered > 0
+                ? "@4xl/main:text-foreground"
+                : "@max-4xl/main:hidden",
             )}
           >
             {answered}
-            <span className="lg:sr-only">
+            <span className="@4xl/main:sr-only">
               {" "}
               {answered === 1 ? "answer" : "answers"}
             </span>
@@ -289,30 +292,24 @@ export function QuestionBrowser({
   const shown = items.filter((q) => q.is_active).length;
 
   return (
-    <section
+    <SectionCard
       id="questions"
-      aria-labelledby="questions-heading"
-      className="flex scroll-mt-20 flex-col gap-4"
+      title="Questions"
+      description={
+        <>
+          {pluralize(items.length, "question")}, {shown} shown to students and{" "}
+          {verified} verified by you. The time opens the recording in TUM Live.
+        </>
+      }
     >
-      <div className="flex flex-col gap-1">
-        <h2
-          id="questions-heading"
-          className="text-[1.0625rem] font-semibold tracking-tight"
-        >
-          Questions
-        </h2>
-        <p className="text-caption text-muted-foreground">
-          {pluralize(items.length, "question")}. {shown} shown to students,{" "}
-          {verified} verified by you.
-        </p>
-      </div>
-
       {items.length === 0 ? (
-        <EmptyQuestions lecture={lecture} />
+        <div className="p-4 sm:p-5">
+          <EmptyQuestions lecture={lecture} />
+        </div>
       ) : (
         <>
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:pb-0">
+          <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 @4xl/main:flex-row @4xl/main:items-center @4xl/main:justify-between">
+            <div className="-mx-4 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5 @4xl/main:mx-0 @4xl/main:px-0 @4xl/main:pb-0">
               <ToggleGroup
                 aria-label="Filter questions"
                 value={[filter]}
@@ -340,7 +337,7 @@ export function QuestionBrowser({
               </ToggleGroup>
             </div>
             <div className="flex items-center gap-2">
-              <InputGroup className="h-9 min-w-0 flex-1 bg-card lg:w-64 lg:flex-none">
+              <InputGroup className="h-9 min-w-0 flex-1 bg-card @4xl/main:w-60 @4xl/main:flex-none">
                 <InputGroupAddon>
                   <SearchIcon aria-hidden />
                 </InputGroupAddon>
@@ -363,7 +360,7 @@ export function QuestionBrowser({
               >
                 <SelectTrigger
                   aria-label="Sort questions"
-                  className="h-9 w-40 shrink-0 bg-card shadow-xs sm:w-44 dark:shadow-none"
+                  className="h-9 w-36 shrink-0 bg-card shadow-xs sm:w-44 dark:shadow-none"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -378,49 +375,47 @@ export function QuestionBrowser({
             </div>
           </div>
 
-          <div className="border-y">
-            <div
-              aria-hidden
-              className="hidden grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] gap-x-4 border-b px-5 py-2.5 text-caption text-muted-foreground lg:grid"
-            >
-              <span>Time</span>
-              <span>Question</span>
-              <span>Status</span>
-              <span>Accuracy</span>
-              <span className="text-right">Answers</span>
-            </div>
-            {visible.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-                <SearchXIcon
-                  className="size-6 text-muted-foreground"
-                  aria-hidden
-                />
-                <p className="text-sm text-muted-foreground">
-                  No question matches these filters.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setFilter("all");
-                    setQuery("");
-                  }}
-                >
-                  Clear filters
-                </Button>
-              </div>
-            ) : (
-              <ul className="divide-y" aria-label="Questions">
-                {visible.map((question) => (
-                  <QuestionRow
-                    key={question.id}
-                    question={question}
-                    courseSlug={lecture.course.slug}
-                    selected={question.id === selectedId}
-                  />
-                ))}
-              </ul>
-            )}
+          <div
+            aria-hidden
+            className="hidden grid-cols-[4.5rem_minmax(0,1fr)_11.5rem_8rem_4.5rem] gap-x-4 border-b bg-muted/40 px-5 py-2 text-caption text-muted-foreground @4xl/main:grid"
+          >
+            <span>Time</span>
+            <span>Question</span>
+            <span>Status</span>
+            <span>Accuracy</span>
+            <span className="text-right">Answers</span>
           </div>
+          {visible.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+              <SearchXIcon
+                className="size-6 text-muted-foreground"
+                aria-hidden
+              />
+              <p className="text-sm text-muted-foreground">
+                No question matches these filters.
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setFilter("all");
+                  setQuery("");
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            <ul className="divide-y" aria-label="Questions">
+              {visible.map((question) => (
+                <QuestionRow
+                  key={question.id}
+                  question={question}
+                  courseSlug={lecture.course.slug}
+                  selected={question.id === selectedId}
+                />
+              ))}
+            </ul>
+          )}
         </>
       )}
 
@@ -450,6 +445,6 @@ export function QuestionBrowser({
           )}
         </SheetContent>
       </Sheet>
-    </section>
+    </SectionCard>
   );
 }

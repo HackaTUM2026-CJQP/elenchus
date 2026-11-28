@@ -1,23 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * The open question lives in the URL hash (`#question-<id>`), so the chart,
- * the needs-attention list and the question list can open it without sharing
- * React state, and a link to a single question can be shared.
- */
-const HASH_PREFIX = "#question-";
-const CHANGE_EVENT = "question-selection-change";
+import { QUESTION_HASH_PREFIX, questionHash } from "@/lib/question-hash";
 
-export function questionHash(questionId: string): string {
-  return `${HASH_PREFIX}${questionId}`;
-}
+/**
+ * The open question lives in the URL hash (`#question-<id>`), so the question
+ * list and the needs-attention page can open it without sharing React state,
+ * and a link to a single question can be shared.
+ */
+const CHANGE_EVENT = "question-selection-change";
 
 function readSelection(): string | null {
   const { hash } = window.location;
-  if (!hash.startsWith(HASH_PREFIX)) {
+  if (!hash.startsWith(QUESTION_HASH_PREFIX)) {
     return null;
   }
-  const id = decodeURIComponent(hash.slice(HASH_PREFIX.length));
+  const id = decodeURIComponent(hash.slice(QUESTION_HASH_PREFIX.length));
   return id === "" ? null : id;
 }
 
