@@ -54,7 +54,7 @@ The platform connects a privacy-first browser extension, a Python/PostgreSQL ing
 
 ```
 
-> Looking for local installation and developer instructions? See the technical setup guide in [`docs/SETUP.md`](https://www.google.com/search?q=docs/SETUP.md) (or `backend/README.md`).
+> Looking for local installation and developer instructions? See the technical setup guide in [`SETUP.md`].
 
 ---
 
