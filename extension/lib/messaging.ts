@@ -35,13 +35,21 @@ export type MessageFailure = Extract<MessageResult<unknown>, { ok: false }>;
  */
 export type AttemptPayload = Omit<AttemptCreate, "dedup_key">;
 
-/** The recording to ingest (the backend also accepts a lecture URL, which
- * the extension never needs) and hints from TUM Live's watch response. */
+/**
+ * The recording to ingest (the backend also accepts a lecture URL, which
+ * the extension never needs) and what TUM Live's watch response told the
+ * content script about it. `playlist_urls` let the backend download a
+ * recording that needs a login; it uses them only in memory while it
+ * processes the lecture and never stores or logs them.
+ */
 export type IngestMessage = {
   type: "ingest";
   course_slug: string;
   tum_stream_id: number;
-} & Pick<IngestRequest, "title" | "duration_sec" | "silences">;
+} & Pick<
+  IngestRequest,
+  "title" | "duration_sec" | "silences" | "playlist_urls"
+>;
 
 export interface GetQuizDataMessage {
   type: "getQuizData";

@@ -49,13 +49,20 @@ the build also derives the manifest's `host_permissions` from it.
 | `settings.ts` | Settings in `storage.local` with defaults, per-lecture overrides and change events |
 | `session-store.ts` | Per-lecture progress: quiz blocks, first answers, retries, scores |
 | `identity.ts` | Anonymous install ID and per-question SHA-256 dedup key |
-| `tum-live.ts` | Recording URL parsing and links |
+| `tum-live.ts` | Recording URL parsing, links and the TUM Live playlist URL check |
+| `tum-live-watch.ts` | TUM Live's watch response: title, duration, silences, offsets and the views' signed playlist URLs (memory only) |
 | `format.ts`, `theme.ts`, `hooks/` | Display helpers, system dark mode, React hooks for settings and progress |
 
 ## Privacy
 
-Only the background script talks to the backend. It sends the course slug,
-the stream ID and non-identifying hints, never cookies, sessions or TUM Live's
-signed playlist URLs. Attempts carry only `hex(SHA-256(installId + ":" +
-questionId))`, and nothing is sent when "Share anonymous stats" is off.
-Progress stays in `storage.local`.
+Only the background script talks to the backend. To ingest a lecture it sends
+the course slug, the stream ID, hints from the watch response (title,
+duration, silences) and each view's signed `playlistUrl` (a 7-hour token with
+the student's TUM Live user ID). The backend needs those links to download a
+recording that requires a login; it uses them only in memory while it
+processes the lecture and never stores or logs them. The extension never logs
+them or keeps them in `storage.local` either, and the background script
+forwards only https HLS playlists on TUM Live's hosts. Cookies, the session,
+download links and account data never leave the browser. Attempts carry only
+`hex(SHA-256(installId + ":" + questionId))`, and nothing is sent when "Share
+anonymous stats" is off. Progress and answer history stay in `storage.local`.

@@ -30,9 +30,16 @@ export default defineConfig({
         gecko: {
           id: "tumlive-active-recall@reply-challenge",
           // Which lecture is open (course slug, stream ID) and, for "Explain
-          // what just happened", the current video frame go to our backend.
+          // what just happened", the current video frame go to our backend,
+          // and so do the recording's signed playlist URLs: a 7-hour token
+          // with the student's TUM Live user ID, which the backend uses only
+          // in memory to download the lecture.
           data_collection_permissions: {
-            required: ["websiteActivity", "websiteContent"],
+            required: [
+              "authenticationInfo",
+              "websiteActivity",
+              "websiteContent",
+            ],
           },
         },
       },

@@ -1,4 +1,4 @@
-import { ExternalLink, Pin, Puzzle } from "lucide-react";
+import { ExternalLink, Pin, Puzzle, ShieldCheck } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -33,6 +33,14 @@ const DEFAULT_ROWS: { setting: string; value: string }[] = [
     setting: "Share anonymous stats",
     value: DEFAULT_SETTINGS.shareAnonymousStats ? "On" : "Off",
   },
+];
+
+/** Matches the privacy principle in userExperience.md. */
+const PRIVACY_POINTS: string[] = [
+  "Your answers, scores and settings stay in this browser.",
+  "To prepare a lecture's questions, the extension passes TUM Live's temporary video link (valid for 7 hours) to our server. The server uses it only to download that lecture's audio and slides, and never stores or logs it.",
+  "Your TUM Live cookies, account data and answer history never leave your device.",
+  "With “Share anonymous stats” on, only which option you picked on your first try is counted, so lecturers see hard topics. Turn it off anytime in the popup.",
 ];
 
 const PIN_STEPS = import.meta.env.FIREFOX
@@ -88,6 +96,25 @@ export default function App() {
               </div>
             ))}
           </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="size-4" />
+            Your privacy
+          </CardTitle>
+          <CardDescription>
+            The extension has no accounts and needs no sign-in.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-relaxed">
+            {PRIVACY_POINTS.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
 
