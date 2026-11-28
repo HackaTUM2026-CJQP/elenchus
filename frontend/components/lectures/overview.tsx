@@ -181,7 +181,7 @@ function EmptyLectures() {
   const steps = [
     {
       title: "Import a recording",
-      text: "Paste a TUM Live link and, if you like, attach the slide PDF.",
+      text: "Paste a TUM Live recording link.",
     },
     {
       title: "Review the questions",

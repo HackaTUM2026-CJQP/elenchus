@@ -3,7 +3,6 @@ import { ExternalLinkIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LectureStatusBadge } from "@/components/lectures/lecture-status-badge";
 import { ProcessingProgress } from "@/components/lectures/processing-progress";
-import { UploadSlidesDialog } from "@/components/lectures/upload-slides-dialog";
 import { QuestionFormDialog } from "@/components/questions/question-form-dialog";
 import { PageHeader } from "@/components/section-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -60,7 +59,6 @@ export function LectureHeader({ lecture }: { lecture: LectureSummary }) {
               Open in TUM Live
               <span className="sr-only">(opens in a new tab)</span>
             </a>
-            <UploadSlidesDialog tumStreamId={lecture.tum_stream_id} />
             <QuestionFormDialog
               mode="create"
               tumStreamId={lecture.tum_stream_id}
