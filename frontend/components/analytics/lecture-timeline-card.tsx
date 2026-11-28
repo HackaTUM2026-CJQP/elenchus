@@ -45,7 +45,7 @@ export function LectureTimelineCard({
           id="lecture-timeline-heading"
           className="text-[1.0625rem] font-semibold tracking-tight"
         >
-          Timeline
+          Accuracy along the lecture
         </h2>
         <p className="text-caption text-muted-foreground">
           Each bar is the part of the lecture a question asks about, colored by

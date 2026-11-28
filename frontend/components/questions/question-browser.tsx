@@ -150,15 +150,8 @@ function FeedbackCounts({
   thumbsUp: number;
   thumbsDown: number;
 }) {
-  if (thumbsUp === 0 && thumbsDown === 0) {
-    return (
-      <span className="hidden text-caption text-muted-foreground @4xl/main:inline">
-        —<span className="sr-only">No feedback yet</span>
-      </span>
-    );
-  }
   return (
-    <span className="inline-flex items-center gap-2 text-caption tabular-nums">
+    <span className="inline-flex items-center gap-2.5 text-caption tabular-nums">
       <span
         className={cn(
           "inline-flex items-center gap-1",
@@ -167,7 +160,10 @@ function FeedbackCounts({
         aria-label={`${thumbsUp} thumbs up`}
       >
         <ThumbsUpIcon
-          className="size-3.5 text-emerald-600 dark:text-emerald-400"
+          className={cn(
+            "size-3.5",
+            thumbsUp > 0 && "text-emerald-600 dark:text-emerald-400",
+          )}
           aria-hidden
         />
         {thumbsUp}
@@ -176,7 +172,7 @@ function FeedbackCounts({
         className={cn(
           "inline-flex items-center gap-1",
           thumbsDown > 0
-            ? "text-status-critical font-medium"
+            ? "font-medium text-accuracy-weak-ink"
             : "text-muted-foreground",
         )}
         aria-label={`${thumbsDown} thumbs down`}
