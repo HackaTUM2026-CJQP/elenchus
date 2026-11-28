@@ -1,8 +1,8 @@
 {
   "name": "reply_extension",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "manifest.json description",
+  "description": "Active-recall quizzes for TUM Live lecture recordings",
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
