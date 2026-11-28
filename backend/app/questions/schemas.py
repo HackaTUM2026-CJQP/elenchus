@@ -1,4 +1,4 @@
-"""Models of the ``questions`` endpoints."""
+"""Models of the `questions` endpoints."""
 
 from datetime import datetime
 from typing import Annotated, Self
@@ -32,7 +32,7 @@ def _check_window(start: float | None, end: float | None) -> None:
 
 
 class QuestionCreate(BaseModel):
-    """A lecturer's own question; stored as ``source="lecturer"`` and verified.
+    """A lecturer's own question; stored as `source="lecturer"` and verified.
     The covered window defaults to the 5 minutes before the answer."""
 
     question_text: QuestionText

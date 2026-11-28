@@ -1,7 +1,7 @@
 """Importing lectures, listing them, quiz data and slide PDFs.
 
 Ingestion itself (TUM Live, media, transcription, AI) is the background
-pipeline in ``app.services.ingestion``; this router registers lectures with it
+pipeline in `app.services.ingestion`; this router registers lectures with it
 and reads what it stored.
 """
 
@@ -10,7 +10,7 @@ import logging
 import re
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Response, UploadFile
+from fastapi import APIRouter, File, Response, UploadFile, status
 from pypdf import PdfReader
 
 from app.db import DbConn, pool
@@ -70,7 +70,11 @@ ORDER BY l.created_at DESC, l.tum_stream_id DESC
     "/lectures/ingest",
     responses={
         202: {"model": IngestResponse, "description": "Processing started"},
-        **error_responses(400, 404, 502),
+        **error_responses(
+            status.HTTP_400_BAD_REQUEST,
+            status.HTTP_404_NOT_FOUND,
+            status.HTTP_502_BAD_GATEWAY,
+        ),
     },
 )
 def ingest_lecture(body: IngestRequest, response: Response) -> IngestResponse:
@@ -94,7 +98,7 @@ def ingest_lecture(body: IngestRequest, response: Response) -> IngestResponse:
     )
     outcome = ingestion.ingest(ref, hints, playlists)
     if outcome.started:
-        response.status_code = 202
+        response.status_code = status.HTTP_202_ACCEPTED
     return IngestResponse(
         lecture_id=outcome.lecture_id,
         tum_stream_id=outcome.tum_stream_id,
@@ -110,7 +114,10 @@ def list_lectures(db: DbConn) -> list[LectureSummary]:
     return [_summary(row) for row in db.execute(_LIST_SQL).fetchall()]
 
 
-@router.get("/lectures/{tum_stream_id}/quiz-data", responses=error_responses(404))
+@router.get(
+    "/lectures/{tum_stream_id}/quiz-data",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
 def get_quiz_data(tum_stream_id: StreamId, db: DbConn) -> QuizDataOut:
     """Processing state, break slots and active questions for the extension."""
     lecture = db.execute(
@@ -153,7 +160,11 @@ def get_quiz_data(tum_stream_id: StreamId, db: DbConn) -> QuizDataOut:
 
 @router.post(
     "/lectures/{tum_stream_id}/slides-pdf",
-    responses=error_responses(400, 404, 413),
+    responses=error_responses(
+        status.HTTP_400_BAD_REQUEST,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_413_CONTENT_TOO_LARGE,
+    ),
 )
 def upload_slides_pdf(
     tum_stream_id: StreamId,
@@ -192,7 +203,7 @@ def upload_slides_pdf(
 
 
 def extract_pdf_text(data: bytes) -> tuple[int, str]:
-    """(page count, text with a ``## Slide <n>`` heading per page)."""
+    """(page count, text with a `## Slide <n>` heading per page)."""
     if b"%PDF-" not in data[:1024]:
         raise BadRequestError("The file is not a PDF.")
     try:

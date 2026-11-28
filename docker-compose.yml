@@ -1,27 +1,31 @@
+# Local stack: PostgreSQL, the FastAPI backend and the Next.js dashboard.
+#
+#   docker compose up --build -d
+#   docker compose exec backend /code/.venv/bin/python -m scripts.seed_demo
+#
+# Ports (bound to 127.0.0.1): Postgres 5433, backend 8000, dashboard 3000.
+# The backend reads backend/.env when it exists (AWS keys, MOCK_AWS, ...);
+# without it, and without AWS credentials, it runs with the mock providers.
+# Database credentials default to the development values below; override them
+# in a root .env (see .env.example). For a server, use docker-compose.prod.yml.
+name: reply-challenge
+
 services:
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    image: reply_challenge_backend
-    container_name: reply_challenge_backend
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-    ports:
-      - "3457:80"
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
   db:
     image: postgres:17
-    container_name: reply_challenge_db
-    env_file:
-      - .env # needs POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reply_challenge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reply_challenge}
+      POSTGRES_DB: ${POSTGRES_DB:-reply_challenge}
+    ports:
+      # 5433, because 5432 is often taken by another local Postgres.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
+    configs:
+      # The backend test suite runs against <POSTGRES_DB>_test.
+      - source: create_test_database
+        target: /docker-entrypoint-initdb.d/10-create-test-database.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -29,5 +33,55 @@ services:
       retries: 10
     restart: unless-stopped
 
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-reply_challenge}:${POSTGRES_PASSWORD:-reply_challenge}@db:5432/${POSTGRES_DB:-reply_challenge}
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:80"
+    volumes:
+      # faster-whisper models (TRANSCRIPTION_PROVIDER=whisper), kept across rebuilds.
+      - whisper_models:/code/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /code/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/api/health', timeout=5)"
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      additional_contexts:
+        # The image generates its API client from the backend's OpenAPI schema.
+        backend: ./backend
+    environment:
+      BACKEND_URL: http://backend:80
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+configs:
+  create_test_database:
+    content: |
+      CREATE DATABASE "${POSTGRES_DB:-reply_challenge}_test";
+
 volumes:
   db_data:
+  whisper_models:

@@ -1,14 +1,14 @@
 """Provider factory: mock or real media, transcription and AI implementations.
 
-``settings.mock_aws`` (``MOCK_AWS``, forced on when no AWS credentials are
+`settings.mock_aws` (`MOCK_AWS`, forced on when no AWS credentials are
 found) selects the deterministic mocks; otherwise the real implementations are
 used. Each provider is created once per process on first use and then shared,
 so it must be thread-safe. Real modules are imported lazily, only when chosen.
 
 Contracts for the real implementations (interfaces and result types in
-``app.services.media_base``, ``app.services.transcription.base`` and
-``app.services.ai.base``; constructors take no arguments and read
-``app.config.settings``)::
+`app.services.media_base`, `app.services.transcription.base` and
+`app.services.ai.base`; constructors take no arguments and read
+`app.config.settings`)::
 
     # app/services/media.py
     class FfmpegMediaSource(MediaSource):
@@ -67,8 +67,8 @@ Contracts for the real implementations (interfaces and result types in
             # Haiku 5.5; join only the text blocks; validate JSON answers into
             # the Pydantic outputs with one repair retry; raise AIProviderError
 
-Tests can swap providers with ``override_providers(...)`` or by
-monkeypatching the getters, and call ``reset_providers()`` after changing
+Tests can swap providers with `override_providers(...)` or by
+monkeypatching the getters, and call `reset_providers()` after changing
 settings.
 """
 

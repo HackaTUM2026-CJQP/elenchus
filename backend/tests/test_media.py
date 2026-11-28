@@ -1,5 +1,5 @@
 """FfmpegMediaSource: ffmpeg command construction, showinfo parsing, frame
-selection, error handling and temp-file cleanup (with a fake ``subprocess.run``),
+selection, error handling and temp-file cleanup (with a fake `subprocess.run`),
 plus a real ffmpeg run on a generated local video when ffmpeg is installed."""
 
 import re
@@ -173,7 +173,7 @@ def test_redact_and_describe_failure_hide_signed_urls():
 
 
 class FakeRun:
-    """Stands in for ``subprocess.run``: records commands and, for frame
+    """Stands in for `subprocess.run`: records commands and, for frame
     commands, writes JPEGs and showinfo lines for the given offsets."""
 
     def __init__(
@@ -225,7 +225,7 @@ class FakeRun:
 
 @pytest.fixture
 def temp_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Route the module's temp files into ``tmp_path`` to check cleanup."""
+    """Route the module's temp files into `tmp_path` to check cleanup."""
     monkeypatch.setattr(media.tempfile, "tempdir", str(tmp_path))
     return tmp_path
 

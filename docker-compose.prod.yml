@@ -1,0 +1,92 @@
+# Production stack: PostgreSQL (not published), the FastAPI backend and the
+# Next.js dashboard (standalone build).
+#
+#   cp .env.example .env                  # set a strong POSTGRES_PASSWORD
+#   cp backend/.env.example backend/.env  # AWS region, bucket, models, CORS
+#   docker compose -f docker-compose.prod.yml up --build -d
+#
+# Put a TLS-terminating reverse proxy or load balancer in front of both
+# published ports: the extension only talks to an https backend (except on
+# localhost), and the dashboard has no login of its own, so restrict who can
+# reach it (VPN, IP allow-list or the proxy's authentication).
+name: reply-challenge-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reply_challenge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-reply_challenge}
+    # No published port: only the backend reaches the database.
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: always
+    logging: *logging
+
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - path: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-reply_challenge}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-reply_challenge}
+    ports:
+      - "${BACKEND_PORT:-8000}:80"
+    volumes:
+      - whisper_models:/code/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /code/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/api/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: always
+    logging: *logging
+
+  frontend:
+    build:
+      context: ./frontend
+      additional_contexts:
+        backend: ./backend
+    environment:
+      BACKEND_URL: http://backend:80
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    logging: *logging
+
+volumes:
+  db_data:
+  whisper_models:

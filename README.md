@@ -1,98 +1,212 @@
-# Reply Challenge
+# TUM Live Active Recall
 
-### Installation and Setup
+A browser extension for [TUM Live](https://live.rbg.tum.de) lecture recordings. It pauses the video three or four times per lecture at natural moments (a topic change, never mid-sentence) and asks a short block of quiz questions, so students check that they understood the material. A FastAPI backend turns a recording into a transcript, slide notes, pause points and questions with AWS (Amazon Transcribe or local faster-whisper, Amazon Bedrock); lecturers review the questions and see where students struggle in a Next.js dashboard.
 
-The project is structured into two primary directories:
-`backend/` contains the entire backend-code, which is written in Python using [FastAPI](https://fastapi.tiangolo.com/).
-The browser extension lives in `extension/` and is written with [wxt](https://wxt.dev/guide/essentials/content-scripts.html#ui) in TypeScript.
-The frontend, which is a TypeScript-based [Next.js](https://nextjs.org/) application with [Shadcn/ui](https://ui.shadcn.com/) components, lives in `frontend/`.
+[`userExperience.md`](userExperience.md) describes the student's flow; [`WALKTHROUGH.md`](WALKTHROUGH.md) is the handover with the demo script.
 
-To install the necessary dependencies, open two separate terminal instances in the repository root and execute the following:
+| Part | Directory | Stack | Local address |
+| --- | --- | --- | --- |
+| Backend | `backend/` | Python 3.14, FastAPI, uv, PostgreSQL (psycopg), Alembic | `http://localhost:8000` (API docs at `/docs`) |
+| Dashboard | `frontend/` | Next.js, shadcn/ui, Hey API client | `http://localhost:3000` |
+| Extension | `extension/` | WXT, React, Tailwind CSS, shadcn/ui, Hey API client | Chrome MV3 / Firefox MV2 |
+| Database | Docker `postgres:17` | | `localhost:5433` |
 
-**Backend Setup:**
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (installs Python 3.14 for the backend).
+- Node.js **22.18 or newer** for `frontend/` and `extension/` (older versions can't load `prettier.config.ts`; WXT needs Node 22).
+- Docker (for PostgreSQL, or the whole stack).
+- `ffmpeg` on the `PATH` for live ingestion (Workflow B). The backend image installs it.
+
+### Ports
+
+| Service | Port | Note |
+| --- | --- | --- |
+| PostgreSQL | **5433** | Not 5432, which another local Postgres often occupies. Set `POSTGRES_PORT` in `.env` to change it. |
+| Backend | 8000 | The extension and the dashboard default to `http://localhost:8000`. |
+| Dashboard | 3000 | The backend's default `CORS_ORIGINS`. |
+
+The backend's built-in default `DATABASE_URL` still uses port 5432, so set `DATABASE_URL` (as `backend/.env.example` does) when you run the backend outside Docker.
+
+## Configuration
+
+| File | Copy from | Used by |
+| --- | --- | --- |
+| `.env` | `.env.example` | Docker Compose: database credentials and published ports |
+| `backend/.env` | `backend/.env.example` | Backend: database, AWS, transcription, timeouts (every setting is listed there) |
+| `frontend/.env.local` | `frontend/.env.example` | Dashboard: `BACKEND_URL` (server side) |
+| `extension/.env` | `extension/.env.example` | Extension build: `WXT_BACKEND_URL` (https unless localhost) |
+
+All of them are ignored by git; only the `.env.example` files are tracked and they hold placeholders. Never commit real keys.
+
+## Workflow A: instant demo without AWS
+
+Everything runs locally with deterministic mock providers and two seeded lectures ([Introduction to Deep Learning, stream 76593](https://live.rbg.tum.de/w/950942542/76593) and [iLab info event, stream 75078](https://live.rbg.tum.de/w/ilab_info/75078)), including questions, pause points and anonymous answer statistics. No AWS account is needed.
+
+1. Start PostgreSQL on port 5433:
+
+   ```sh
+   docker compose up -d db
+   ```
+
+2. Configure and start the backend:
+
+   ```sh
+   cd backend/
+   cp .env.example .env          # MOCK_AWS=true, DATABASE_URL on port 5433
+   uv sync --locked
+   uv run alembic upgrade head
+   uv run python -m scripts.seed_demo   # idempotent, about a second
+   uv run fastapi dev                   # http://localhost:8000
+   ```
+
+3. Start the dashboard (second terminal):
+
+   ```sh
+   cd frontend/
+   npm ci
+   npm run build:api-client   # generates lib/api-client from the running backend
+   npm run dev                # http://localhost:3000
+   ```
+
+4. Build and load the extension (see [Extension](#extension)), then open https://live.rbg.tum.de/w/950942542/76593 and play the video. The recording starts with about 25 minutes of dead air, so the first quiz pauses the player at about 46:00 (seek to 45:50 to get there quickly).
+
+`seed_demo` replaces only the demo lectures; `uv run python -m scripts.seed_demo --help` lists its options.
+
+### Everything in Docker
+
+```sh
+docker compose up --build -d
+docker compose exec backend /code/.venv/bin/python -m scripts.seed_demo
+```
+
+This starts PostgreSQL (5433), the backend (8000; it applies migrations on start) and the dashboard (3000), all bound to `127.0.0.1`. The backend reads `backend/.env` when it exists; without AWS credentials it runs with the mock providers. The dashboard image generates its API client from the backend source during the build. If a standalone `reply_challenge_db` container already publishes 5433, stop it first (`docker stop reply_challenge_db`) or set another `POSTGRES_PORT` in `.env`.
+
+## Workflow B: live run with any TUM Live recording
+
+The backend downloads the recording's audio and slides with ffmpeg, transcribes them, reads the slides with Bedrock's vision model and plans pause points and questions. The first ~25 minutes of speech are ready after about 2 to 3 minutes; the rest follows chunk by chunk.
+
+1. Put AWS settings into `backend/.env` (placeholders shown; region **eu-central-1**):
+
+   ```sh
+   MOCK_AWS=false
+   AWS_REGION=eu-central-1
+   AWS_ACCESS_KEY_ID=<your-access-key-id>
+   AWS_SECRET_ACCESS_KEY=<your-secret-access-key>
+   S3_BUCKET_NAME=team01-tumlive-quiz-<aws-account-id>
+   BEDROCK_MODEL_ID=eu.anthropic.claude-haiku-5-5
+   BEDROCK_FALLBACK_MODEL_ID=eu.amazon.nova-pro-v1:0
+   TRANSCRIPTION_PROVIDER=aws        # or whisper
+   ```
+
+   Instead of keys you can use any credential boto3 finds (`AWS_PROFILE`, SSO, an instance or task role). Without any credentials the backend logs a warning and falls back to the mock providers.
+
+   - `TRANSCRIPTION_PROVIDER=aws`: Amazon Transcribe through the S3 bucket (audio and transcript are deleted after each job).
+   - `TRANSCRIPTION_PROVIDER=whisper`: local [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (`WHISPER_MODEL=small`; Metal on Apple Silicon, CUDA when available, else CPU). No S3 or Transcribe permissions needed; the model downloads on first use.
+
+2. Start the backend and dashboard as in Workflow A (skip `seed_demo` if you only want live data).
+
+3. Open **any** TUM Live recording with the extension installed. The extension sends the recording's identifiers, title, duration, TUM Live's speech pauses and the views' **signed playlist URLs** to `POST /api/lectures/ingest`. Because those URLs carry the student's access token, recordings of **login-only courses work too**. The backend uses them only in memory for ffmpeg, never stores or logs them, and accepts only `live.rbg.tum.de` / `tum.live` hosts. Cookies and session data never leave the browser.
+
+   Alternatively, import a **public** recording in the dashboard (**Import lecture**, paste `https://live.rbg.tum.de/w/<course>/<streamId>`, optionally attach the slides PDF). Without the extension's signed URLs, the backend can only fetch recordings TUM Live serves anonymously; private ones end as `failed` with a clear message.
+
+`BACKEND_URL=http://localhost:8000 uv run python -m scripts.e2e_check` checks a running backend against the API contract (it calls Bedrock in live mode, about a minute).
+
+## Extension
+
+```sh
+cd extension/
+npm ci
+cp .env.example .env          # optional: WXT_BACKEND_URL (default http://localhost:8000)
+npm run build:api-client      # needs the backend on :8000, or OPENAPI_INPUT=<schema file>
+npm run build                 # Chrome MV3 into .output/chrome-mv3
+npm run build:firefox         # Firefox MV2 into .output/firefox-mv2
+```
+
+- **Chrome / Edge / Brave:** open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select `extension/.output/chrome-mv3`. A welcome tab opens; pin the extension to the toolbar.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and select `extension/.output/firefox-mv2/manifest.json` (temporary add-ons are removed when Firefox closes; `npm run zip:firefox` builds a package for signing).
+- During development, `npm run dev` / `npm run dev:firefox` start a browser with hot reload.
+
+Rebuild after changing `WXT_BACKEND_URL`: it is inlined at build time and determines the manifest's host permissions. A remote backend must use https.
+
+On a recording, the popup (toolbar icon) switches quizzes on or off for this lecture, sets how often quizzes appear (every 10/15/20/30 minutes or 2 to 6 times per lecture), questions per quiz (1 to 5) and anonymous statistics sharing, shows the live accuracy and opens the lecture summary. Pausing the video manually offers **Explain what just happened**. Answers and progress stay in `storage.local`; only anonymous attempts (picked option or skip, rewatched first) reach the backend when sharing is on.
+
+## Dashboard
+
+`http://localhost:3000` lists all lectures with their processing status (it refreshes while a lecture is processing). **Import lecture** ingests a public recording by URL with an optional slides PDF (up to 25 MB). A lecture page shows:
+
+- key figures: overall accuracy, total attempts, rewatch-before-answer and skip rates;
+- **Topics needing attention**: active questions with low accuracy;
+- the question timeline with the answer distribution (A to D) per question;
+- per question: **Verified by Lecturer**, **Pin Mandatory**, **Disable**/**Enable** (hide it from students), edit, delete; **Add Custom Question** writes a lecturer question.
+
+All statistics are anonymous. The dashboard has no login: do not expose it publicly without access control in front of it.
+
+## Production deployment (AWS eu-central-1)
+
+`docker-compose.prod.yml` runs the same three services for a server:
+
+```sh
+cp .env.example .env                    # set a strong POSTGRES_PASSWORD
+cp backend/.env.example backend/.env    # MOCK_AWS=false, bucket, models, CORS_ORIGINS=https://<dashboard-domain>
+docker compose -f docker-compose.prod.yml config --quiet
+docker compose -f docker-compose.prod.yml up --build -d
+docker compose -f docker-compose.prod.yml exec backend /code/.venv/bin/python -m scripts.seed_demo   # optional demo data
+```
+
+- PostgreSQL publishes **no port**; data lives in the `db_data` volume. The backend (`BACKEND_PORT`, default 8000) applies migrations on start; the dashboard (`FRONTEND_PORT`, default 3000) is the Next.js standalone build. Every service has a health check (`/api/health` checks the database), `restart: always` and rotated logs.
+- Terminate TLS in front of both (a reverse proxy or a load balancer): the extension only accepts an https backend, so build it with `WXT_BACKEND_URL=https://<api-domain>`.
+- Prefer an instance or task role over keys in `backend/.env`.
+
+AWS conventions for the team account:
+
+- Region **eu-central-1** for everything; resources are prefixed **`team01-`** (bucket `team01-tumlive-quiz-<aws-account-id>`, objects under `team01-media/`, Transcribe jobs `team01-transcribe-<stream>-<id>`).
+- IAM permissions the backend needs: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` on `arn:aws:s3:::team01-tumlive-quiz-<aws-account-id>/team01-media/*` and `s3:ListBucket` on the bucket (for `HeadBucket`); `transcribe:StartTranscriptionJob`, `transcribe:GetTranscriptionJob`, `transcribe:DeleteTranscriptionJob` (only with `TRANSCRIPTION_PROVIDER=aws`); `bedrock:InvokeModel` on the `eu.anthropic.claude-haiku-5-5` and `eu.amazon.nova-pro-v1:0` inference profiles and their foundation models.
+- Bedrock: Claude Haiku 5.5 does not take a `temperature`; Nova Pro is the fallback on access errors or repeated throttling.
+
+## Development
+
+### Backend
 
 ```sh
 cd backend/
 uv sync --locked
+uv run fastapi dev            # http://localhost:8000, docs at /docs
+uv run ruff format && uv run ruff check
+uv run pytest -q              # uses <database>_test (reply_challenge_test), forces MOCK_AWS
 ```
 
-**Frontend Setup:**
+Feature routers live in `app/<tag>/router.py` (endpoints with their SQL and business logic) next to `app/<tag>/schemas.py`; the ingestion pipeline and the AWS/Whisper providers are in `app/services/`. See the [backend skill](.agents/skills/backend/SKILL.md).
+
+### API clients
+
+The dashboard and the extension call the backend through SDKs that [Hey API](https://heyapi.dev/) generates from the backend's OpenAPI schema into `lib/api-client/` (ignored by git). Regenerate them whenever the API changes:
 
 ```sh
-cd frontend/
-npm ci
+npm run build:api-client      # reads http://localhost:8000/openapi.json
+# without a running backend:
+(cd ../backend && uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi()))") > /tmp/openapi.json
+OPENAPI_INPUT=/tmp/openapi.json npm run build:api-client
 ```
 
-#### Database Setup
+### Database migrations
 
-The backend stores its data in PostgreSQL.
-By default it connects to `postgresql://reply_challenge:reply_challenge@localhost:5432/reply_challenge`.
-The quickest way to get a matching database is a Docker container:
-
-```sh
-docker run --name reply_challenge_db -d -p 5432:5432 \
-  -e POSTGRES_USER=reply_challenge -e POSTGRES_PASSWORD=reply_challenge -e POSTGRES_DB=reply_challenge \
-  postgres:17
-```
-
-To use a different database, set the `DATABASE_URL` environment variable or put it into `backend/.env`:
-
-```sh
-DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<database>
-```
-
-To run the application, execute the following commands in the terminals that you have just opened.
-It is important that you start the backend first, the reasons for this will be explained later.
-
-**Start the backend:**
-
-```sh
-source .venv/bin/activate
-alembic upgrade head # Creates/updates the database tables, see "Database migrations"
-fastapi dev
-```
-
-**Start the Frontend:**
-
-```sh
-cd frontend/
-npm run build:api-client # Will be explained later
-npm run dev
-```
-
-Once both services are running, the application can be accessed at the following addresses:
-
-- **API Documentation:** `http://localhost:8000/docs`
-- **Frontend:** `http://localhost:3000`
-
-The API Documentation is one of the key reasons for using FastAPI in the backend:
-It provides a complete and up-to-date documentation of the backend, because it is automatically generated from the backend-code by FastAPI.
-In the frontend, we can then use [Hey API](https://heyapi.dev/) to generate an SDK for our backend automatically, saving tons of work wasted on writing `fetch`-statements by hand.
-This is the reason why you need to start the backend first:
-`npm run build:api-client` fetches the current API documentation from the backend and generates the SDK that the frontend uses for interacting with the backend.
-
-## Database migrations
-
-Database migrations are managed with [Alembic](https://alembic.sqlalchemy.org/).
-The schema is defined by the [SQLAlchemy](https://www.sqlalchemy.org/) models in `backend/app/models.py`; these models are the single source of truth for what the database should look like.
-Migrations live in `backend/migrations/versions/`, and Alembic records the currently applied revision in the table `alembic_version`.
-Every migration runs in its own transaction: if it fails, all of its changes are rolled back and it can be fixed and rerun.
+Migrations are managed with [Alembic](https://alembic.sqlalchemy.org/). The SQLAlchemy models in `backend/app/models.py` are the single source of truth; migrations live in `backend/migrations/versions/`. Every migration runs in its own transaction.
 
 ```sh
 cd backend/
-source .venv/bin/activate
-alembic upgrade head   # Apply all pending migrations
-alembic current        # Show the revision the database is at
-alembic history        # List all migrations
-alembic downgrade -1   # Revert the last migration
+uv run alembic upgrade head   # apply all pending migrations
+uv run alembic current        # show the applied revision
+uv run alembic history        # list all migrations
+uv run alembic downgrade -1   # revert the last migration
 ```
 
-You don't need to run `alembic upgrade head` when using Docker Compose: the backend container applies pending migrations on every start, before the API comes up.
+The backend container applies pending migrations on every start. See the [database-migrations skill](.agents/skills/database-migrations/SKILL.md).
 
 ## Best practices
 
 The backend uses `ruff check` for linting and `ruff format` for formatting.\
-The frontend and extension use `eslint` (`npm run lint`) for linting and `prettier` (`npm run format`) for formatting.\
-Before committing, you should always run the formatters and linters and make sure that they pass.
+The frontend and extension use `eslint` (`npm run lint`) for linting and `prettier` (`npm run format`) for formatting; `npm run typecheck` (frontend) and `npm run compile` (extension) type-check them.\
+Before committing, always run the formatters, linters and type checks and make sure they pass.
 
 The frontend should render components on the server where possible and follow the [Next.js Guide for interactive applications](https://nextjs.org/docs/app/guides/interactive-apps).

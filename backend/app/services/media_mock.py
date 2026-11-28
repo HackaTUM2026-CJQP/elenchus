@@ -1,8 +1,8 @@
-"""Mock media source (``MOCK_AWS=true``): no download, no ffmpeg.
+"""Mock media source (`MOCK_AWS=true`): no download, no ffmpeg.
 
-``extract_audio`` writes a small JSON descriptor instead of audio, which the
+`extract_audio` writes a small JSON descriptor instead of audio, which the
 mock transcriber turns into the mock lecture's sentences for that range;
-``extract_keyframes`` returns tiny JPEGs tagged with the second they show,
+`extract_keyframes` returns tiny JPEGs tagged with the second they show,
 which the mock AI provider turns into the matching slide notes. Only the
 playlist's path seeds the mock lecture; its signed query is never kept.
 """
@@ -76,7 +76,7 @@ class MockMediaSource(MediaSource):
 
 
 def read_mock_audio_descriptor(path: Path) -> dict[str, object] | None:
-    """The descriptor ``MockMediaSource.extract_audio`` wrote, or None for a
+    """The descriptor `MockMediaSource.extract_audio` wrote, or None for a
     real audio file."""
     try:
         if path.stat().st_size > 4096:

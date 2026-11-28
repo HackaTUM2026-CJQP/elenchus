@@ -1,0 +1,84 @@
+/**
+ * The state the content script's React UI renders, kept outside React so
+ * the lecture controller (plain TypeScript) can change it. React reads it
+ * with `useSyncExternalStore`.
+ */
+import { useSyncExternalStore } from "react";
+
+import type { QuizDataOut } from "@/lib/api-client";
+import type { QuizFlowState } from "@/lib/quiz/quiz-flow";
+import type { LectureSession } from "@/lib/session-store";
+
+export interface UiLecture {
+  tumStreamId: number;
+  courseSlug: string;
+  title: string | null;
+  /** Player time = recording time − startOffset. */
+  startOffsetSec: number;
+}
+
+export interface ContentState {
+  lecture: UiLecture | null;
+  /** The quiz block on screen (or behind the "Back to Quiz" pill). */
+  quiz: QuizFlowState | null;
+  /** The lecture summary card is open. */
+  summaryOpen: boolean;
+  session: LectureSession | null;
+  /** The lecture's questions for the summary; null until loaded. */
+  quizData: QuizDataOut | null;
+  /** Follow TUM Live's dark mode. */
+  dark: boolean;
+  /** Changes whenever the card should take the keyboard focus again (a new
+   * question, back from rewatching). */
+  focusKey: number;
+}
+
+/** What the UI can ask the lecture controller to do. */
+export interface ContentActions {
+  answer(displayIndex: number): void;
+  next(): void;
+  rewatch(): void;
+  backToQuiz(): void;
+  skip(): void;
+  continueWatching(): void;
+  closeSummary(): void;
+  /** Jumps the player to a recording second (summary timestamps). */
+  seekToRecording(recordingSec: number): void;
+}
+
+export interface Store<T> {
+  get(): T;
+  set(update: Partial<T> | ((current: T) => Partial<T>)): void;
+  subscribe(listener: () => void): () => void;
+}
+
+export function createStore<T extends object>(initial: T): Store<T> {
+  let state = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    set(update) {
+      const patch = typeof update === "function" ? update(state) : update;
+      state = { ...state, ...patch };
+      listeners.forEach((listener) => listener());
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export const initialContentState: ContentState = {
+  lecture: null,
+  quiz: null,
+  summaryOpen: false,
+  session: null,
+  quizData: null,
+  dark: false,
+  focusKey: 0,
+};
+
+export function useStore<T>(store: Store<T>): T {
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
