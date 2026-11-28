@@ -165,35 +165,6 @@
   --sidebar-ring: #5e94d4;
 }
 
-/*
- * TEMPORARY typeface switcher: lets the team compare six sans serifs at full
- * size (see components/font-switcher.tsx). Remove this block, the switcher,
- * the inline script in app/layout.tsx and the unused fonts once a typeface is
- * chosen.
- */
-html {
-  --font-sans: var(--font-public-sans);
-}
-html[data-font="geist"] {
-  --font-sans: var(--font-geist);
-}
-html[data-font="inter"] {
-  --font-sans: var(--font-inter);
-}
-html[data-font="public-sans"] {
-  --font-sans: var(--font-public-sans);
-}
-html[data-font="dm-sans"] {
-  --font-sans: var(--font-dm-sans);
-}
-html[data-font="figtree"] {
-  --font-sans: var(--font-figtree);
-}
-html[data-font="outfit"] {
-  --font-sans: var(--font-outfit);
-}
-/* End of the temporary typeface switcher block. */
-
 @layer base {
   * {
     @apply border-border outline-ring/50;

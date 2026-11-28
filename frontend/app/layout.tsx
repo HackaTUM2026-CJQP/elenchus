@@ -1,13 +1,5 @@
 import type { Metadata } from "next";
-import {
-  DM_Sans,
-  Figtree,
-  Geist,
-  Geist_Mono,
-  Inter,
-  Outfit,
-  Public_Sans,
-} from "next/font/google";
+import { Geist_Mono, Public_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 
 import "./globals.css";
@@ -19,49 +11,14 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-import { DEFAULT_TYPEFACE, TYPEFACE_SCRIPT } from "@/lib/typefaces";
 import { cn } from "@/lib/utils";
 
-// Public Sans, the default: the US government's open sans for interfaces,
-// plain and legible, with tabular figures for the statistics.
-const publicSans = Public_Sans({
+// Public Sans: the US government's open sans for interfaces, plain and
+// legible, with tabular figures for the statistics.
+const fontSans = Public_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  variable: "--font-public-sans",
-});
-
-// TEMPORARY: the alternatives of the typeface switcher. They are not
-// preloaded, so they only download once someone picks them. Remove them with
-// components/font-switcher.tsx once a typeface is chosen.
-const geist = Geist({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-geist",
-  preload: false,
-});
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-inter",
-  preload: false,
-});
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-dm-sans",
-  preload: false,
-});
-const figtree = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-figtree",
-  preload: false,
-});
-const outfit = Outfit({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-outfit",
-  preload: false,
+  variable: "--font-sans",
 });
 
 const fontMono = Geist_Mono({
@@ -91,24 +48,14 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      data-font={DEFAULT_TYPEFACE}
       suppressHydrationWarning
       className={cn(
         "antialiased",
         fontMono.variable,
-        publicSans.variable,
-        geist.variable,
-        inter.variable,
-        dmSans.variable,
-        figtree.variable,
-        outfit.variable,
+        fontSans.variable,
         "font-sans",
       )}
     >
-      <head>
-        {/* TEMPORARY: applies the stored typeface before the first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: TYPEFACE_SCRIPT }} />
-      </head>
       <body>
         <ThemeProvider>
           <TooltipProvider>

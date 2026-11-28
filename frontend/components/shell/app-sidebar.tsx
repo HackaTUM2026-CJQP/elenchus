@@ -3,7 +3,6 @@ import Link from "next/link";
 
 import { ListChecksIcon, ShieldCheckIcon } from "lucide-react";
 
-import { FontSwitcher } from "@/components/font-switcher";
 import { CourseNavList } from "@/components/shell/course-nav-list";
 import { NeedsAttentionNavItem } from "@/components/shell/needs-attention-nav-item";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -114,7 +113,6 @@ export function AppSidebar() {
           Anonymous statistics, GDPR
         </p>
         <SidebarSeparator className="mx-0 group-data-[collapsible=icon]:hidden" />
-        <FontSwitcher />
         <SidebarMenu>
           <SidebarMenuItem>
             <ThemeToggle />
