@@ -1,4 +1,4 @@
-# TUM Live Active Recall
+# Elenchus
 
 **Turning passive lecture recordings into interactive active-recall sessions—with zero setup for students and actionable topic analytics for lecturers.**
 
