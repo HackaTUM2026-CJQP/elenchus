@@ -1,7 +1,9 @@
 import { defineConfig } from "@hey-api/openapi-ts";
 
 export default defineConfig({
-  input: "http://localhost:8000/openapi.json", // TODO: Configuration
+  // Defaults to the running backend; set OPENAPI_INPUT to a URL or a schema
+  // file (e.g. a dump of app.openapi()) to generate without a server.
+  input: process.env.OPENAPI_INPUT ?? "http://localhost:8000/openapi.json",
   output: {
     header: (ctx) => [
       "/* eslint-disable @typescript-eslint/no-explicit-any */",
