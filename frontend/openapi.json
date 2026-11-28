@@ -1,0 +1,2144 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TUM Live Active-Recall Quiz Backend",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lectures/ingest": {
+      "post": {
+        "tags": [
+          "lectures"
+        ],
+        "summary": "Ingest Lecture",
+        "description": "Ingest a TUM Live recording by public identifiers (slug + streamId or URL).",
+        "operationId": "lectures.ingestLecture",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LectureIngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LectureIngestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lectures": {
+      "get": {
+        "tags": [
+          "lectures"
+        ],
+        "summary": "List Lectures",
+        "operationId": "lectures.listLectures",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LectureSummaryOut"
+                  },
+                  "type": "array",
+                  "title": "Response Lectures.Listlectures"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lectures/{tum_stream_id}/quiz-data": {
+      "get": {
+        "tags": [
+          "lectures"
+        ],
+        "summary": "Get Lecture Quiz Data",
+        "operationId": "lectures.getLectureQuizData",
+        "parameters": [
+          {
+            "name": "tum_stream_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tum Stream Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LectureQuizDataOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lectures/{tum_stream_id}/slides-pdf": {
+      "post": {
+        "tags": [
+          "lectures"
+        ],
+        "summary": "Upload Lecture Slides Pdf",
+        "description": "Upload optional Moodle lecture slide PDF to enrich lecture context.",
+        "operationId": "lectures.uploadLectureSlidesPDF",
+        "parameters": [
+          {
+            "name": "tum_stream_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tum Stream Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/uploadLectureSlidesPDF"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlidesUploadResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lectures/{tum_stream_id}/questions": {
+      "get": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "List Lecture Questions",
+        "operationId": "questions.listLectureQuestions",
+        "parameters": [
+          {
+            "name": "tum_stream_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tum Stream Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionAdminOut"
+                  },
+                  "title": "Response Questions.Listlecturequestions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Create Lecture Question",
+        "operationId": "questions.createLectureQuestion",
+        "parameters": [
+          {
+            "name": "tum_stream_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tum Stream Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuestionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/questions/{question_id}": {
+      "patch": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Update Question",
+        "operationId": "questions.updateQuestion",
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateQuestionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Delete Question",
+        "operationId": "questions.deleteQuestion",
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/questions/{question_id}/rephrase": {
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Rephrase Question",
+        "description": "Return an LLM-rephrased version of a question (cached unless force_new=True).",
+        "operationId": "questions.rephraseQuestion",
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RephraseRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RephrasedQuestionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lectures/{tum_stream_id}/weak-spot-questions": {
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Generate Weak Spot Questions",
+        "description": "Generate fresh targeted practice questions from the transcript/slides of weak topics.",
+        "operationId": "questions.generateWeakSpotQuestions",
+        "parameters": [
+          {
+            "name": "tum_stream_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tum Stream Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeakSpotQuestionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeakSpotQuestionsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/questions/{question_id}/attempts": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Submit Attempt",
+        "description": "Record a zero-PII anonymous first-attempt event (deduplicated per local session key).",
+        "operationId": "analytics.submitAttempt",
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttemptCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptCreateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lectures/{tum_stream_id}/analytics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Lecture Analytics",
+        "operationId": "analytics.getLectureAnalytics",
+        "parameters": [
+          {
+            "name": "tum_stream_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tum Stream Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LectureAnalyticsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lectures/{tum_stream_id}/explain": {
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Explain What Just Happened",
+        "description": "Explain the last ~3 minutes of lecture + current slide on manual pause, or answer follow-up chat.",
+        "operationId": "chat.explainWhatJustHappened",
+        "parameters": [
+          {
+            "name": "tum_stream_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tum Stream Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplainResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health Check",
+        "operationId": "system.healthCheck",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "type": "object",
+                  "title": "Response System.Healthcheck"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AttemptCreateRequest": {
+        "properties": {
+          "dedup_key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 4,
+            "title": "Dedup Key"
+          },
+          "selected_option_index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Option Index"
+          },
+          "is_correct": {
+            "type": "boolean",
+            "title": "Is Correct",
+            "default": false
+          },
+          "rewatched_before_answer": {
+            "type": "boolean",
+            "title": "Rewatched Before Answer",
+            "default": false
+          },
+          "skipped": {
+            "type": "boolean",
+            "title": "Skipped",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "dedup_key"
+        ],
+        "title": "AttemptCreateRequest"
+      },
+      "AttemptCreateResponse": {
+        "properties": {
+          "recorded": {
+            "type": "boolean",
+            "title": "Recorded"
+          },
+          "question_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Question Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recorded",
+          "question_id"
+        ],
+        "title": "AttemptCreateResponse"
+      },
+      "BreakSlotOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "timestamp_sec": {
+            "type": "number",
+            "title": "Timestamp Sec"
+          },
+          "quality_score": {
+            "type": "number",
+            "title": "Quality Score"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "timestamp_sec",
+          "quality_score"
+        ],
+        "title": "BreakSlotOut"
+      },
+      "CreateQuestionRequest": {
+        "properties": {
+          "covered_start_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Covered Start Sec"
+          },
+          "covered_end_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Covered End Sec"
+          },
+          "answer_timestamp_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Answer Timestamp Sec"
+          },
+          "topic_tag": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Topic Tag"
+          },
+          "question_text": {
+            "type": "string",
+            "minLength": 5,
+            "title": "Question Text"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Options"
+          },
+          "correct_option_index": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Correct Option Index"
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Explanation"
+          },
+          "importance_score": {
+            "type": "number",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Importance Score",
+            "default": 8.0
+          },
+          "is_pinned_mandatory": {
+            "type": "boolean",
+            "title": "Is Pinned Mandatory",
+            "default": false
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "covered_start_sec",
+          "covered_end_sec",
+          "answer_timestamp_sec",
+          "topic_tag",
+          "question_text",
+          "options",
+          "correct_option_index",
+          "explanation"
+        ],
+        "title": "CreateQuestionRequest"
+      },
+      "ExplainMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ExplainMessage"
+      },
+      "ExplainRequest": {
+        "properties": {
+          "current_time_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Current Time Sec"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ExplainMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "frame_image_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame Image Base64"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_time_sec"
+        ],
+        "title": "ExplainRequest"
+      },
+      "ExplainResponse": {
+        "properties": {
+          "reply": {
+            "type": "string",
+            "title": "Reply"
+          },
+          "context_window_start_sec": {
+            "type": "number",
+            "title": "Context Window Start Sec"
+          },
+          "context_window_end_sec": {
+            "type": "number",
+            "title": "Context Window End Sec"
+          },
+          "used_transcript": {
+            "type": "boolean",
+            "title": "Used Transcript"
+          },
+          "used_slide_context": {
+            "type": "boolean",
+            "title": "Used Slide Context"
+          },
+          "used_live_frame": {
+            "type": "boolean",
+            "title": "Used Live Frame"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reply",
+          "context_window_start_sec",
+          "context_window_end_sec",
+          "used_transcript",
+          "used_slide_context",
+          "used_live_frame"
+        ],
+        "title": "ExplainResponse"
+      },
+      "GeneratedPracticeQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "topic_tag": {
+            "type": "string",
+            "title": "Topic Tag"
+          },
+          "question_text": {
+            "type": "string",
+            "title": "Question Text"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "correct_option_index": {
+            "type": "integer",
+            "title": "Correct Option Index"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "answer_timestamp_sec": {
+            "type": "number",
+            "title": "Answer Timestamp Sec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "topic_tag",
+          "question_text",
+          "options",
+          "correct_option_index",
+          "explanation",
+          "answer_timestamp_sec"
+        ],
+        "title": "GeneratedPracticeQuestion"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LectureAnalyticsOut": {
+        "properties": {
+          "lecture_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lecture Id"
+          },
+          "tum_stream_id": {
+            "type": "integer",
+            "title": "Tum Stream Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "course_name": {
+            "type": "string",
+            "title": "Course Name"
+          },
+          "lecture_url": {
+            "type": "string",
+            "title": "Lecture Url"
+          },
+          "total_attempts": {
+            "type": "integer",
+            "title": "Total Attempts"
+          },
+          "answered_attempts": {
+            "type": "integer",
+            "title": "Answered Attempts"
+          },
+          "skipped_attempts": {
+            "type": "integer",
+            "title": "Skipped Attempts"
+          },
+          "overall_accuracy_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Accuracy Pct"
+          },
+          "rewatch_before_answer_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewatch Before Answer Pct"
+          },
+          "skip_rate_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Rate Pct"
+          },
+          "topics_needing_attention": {
+            "items": {
+              "$ref": "#/components/schemas/TopicAttentionItem"
+            },
+            "type": "array",
+            "title": "Topics Needing Attention"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionAdminOut"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lecture_id",
+          "tum_stream_id",
+          "title",
+          "course_name",
+          "lecture_url",
+          "total_attempts",
+          "answered_attempts",
+          "skipped_attempts",
+          "overall_accuracy_pct",
+          "rewatch_before_answer_pct",
+          "skip_rate_pct",
+          "topics_needing_attention",
+          "questions"
+        ],
+        "title": "LectureAnalyticsOut"
+      },
+      "LectureIngestRequest": {
+        "properties": {
+          "tum_stream_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tum Stream Id"
+          },
+          "course_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Slug"
+          },
+          "lecture_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lecture Url"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Name"
+          },
+          "force_reprocess": {
+            "type": "boolean",
+            "title": "Force Reprocess",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "LectureIngestRequest",
+        "description": "Privacy-safe ingestion request: only public identifiers (slug + streamId or URL)."
+      },
+      "LectureIngestResponse": {
+        "properties": {
+          "lecture_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lecture Id"
+          },
+          "tum_stream_id": {
+            "type": "integer",
+            "title": "Tum Stream Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "processed_until_sec": {
+            "type": "integer",
+            "title": "Processed Until Sec"
+          },
+          "already_cached": {
+            "type": "boolean",
+            "title": "Already Cached"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lecture_id",
+          "tum_stream_id",
+          "status",
+          "processed_until_sec",
+          "already_cached",
+          "message"
+        ],
+        "title": "LectureIngestResponse"
+      },
+      "LectureQuizDataOut": {
+        "properties": {
+          "lecture_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lecture Id"
+          },
+          "tum_stream_id": {
+            "type": "integer",
+            "title": "Tum Stream Id"
+          },
+          "course_slug": {
+            "type": "string",
+            "title": "Course Slug"
+          },
+          "course_name": {
+            "type": "string",
+            "title": "Course Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "lecture_url": {
+            "type": "string",
+            "title": "Lecture Url"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "title": "Duration Sec"
+          },
+          "start_offset_sec": {
+            "type": "integer",
+            "title": "Start Offset Sec"
+          },
+          "detected_language": {
+            "type": "string",
+            "title": "Detected Language"
+          },
+          "speech_start_sec": {
+            "type": "integer",
+            "title": "Speech Start Sec"
+          },
+          "speech_end_sec": {
+            "type": "integer",
+            "title": "Speech End Sec"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "processed_until_sec": {
+            "type": "integer",
+            "title": "Processed Until Sec"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "silences": {
+            "items": {
+              "$ref": "#/components/schemas/SilenceSpan"
+            },
+            "type": "array",
+            "title": "Silences"
+          },
+          "break_slots": {
+            "items": {
+              "$ref": "#/components/schemas/BreakSlotOut"
+            },
+            "type": "array",
+            "title": "Break Slots"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionOut"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lecture_id",
+          "tum_stream_id",
+          "course_slug",
+          "course_name",
+          "title",
+          "lecture_url",
+          "duration_sec",
+          "start_offset_sec",
+          "detected_language",
+          "speech_start_sec",
+          "speech_end_sec",
+          "status",
+          "processed_until_sec",
+          "silences",
+          "break_slots",
+          "questions"
+        ],
+        "title": "LectureQuizDataOut"
+      },
+      "LectureSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tum_stream_id": {
+            "type": "integer",
+            "title": "Tum Stream Id"
+          },
+          "course_id": {
+            "type": "integer",
+            "title": "Course Id"
+          },
+          "course_slug": {
+            "type": "string",
+            "title": "Course Slug"
+          },
+          "course_name": {
+            "type": "string",
+            "title": "Course Name"
+          },
+          "course_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Year"
+          },
+          "course_term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Term"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "lecture_url": {
+            "type": "string",
+            "title": "Lecture Url"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "title": "Duration Sec"
+          },
+          "start_offset_sec": {
+            "type": "integer",
+            "title": "Start Offset Sec"
+          },
+          "detected_language": {
+            "type": "string",
+            "title": "Detected Language"
+          },
+          "speech_start_sec": {
+            "type": "integer",
+            "title": "Speech Start Sec"
+          },
+          "speech_end_sec": {
+            "type": "integer",
+            "title": "Speech End Sec"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "processed_until_sec": {
+            "type": "integer",
+            "title": "Processed Until Sec"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "has_uploaded_slides": {
+            "type": "boolean",
+            "title": "Has Uploaded Slides",
+            "default": false
+          },
+          "question_count": {
+            "type": "integer",
+            "title": "Question Count",
+            "default": 0
+          },
+          "active_question_count": {
+            "type": "integer",
+            "title": "Active Question Count",
+            "default": 0
+          },
+          "verified_question_count": {
+            "type": "integer",
+            "title": "Verified Question Count",
+            "default": 0
+          },
+          "total_attempts": {
+            "type": "integer",
+            "title": "Total Attempts",
+            "default": 0
+          },
+          "accuracy_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy Pct"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tum_stream_id",
+          "course_id",
+          "course_slug",
+          "course_name",
+          "title",
+          "lecture_url",
+          "duration_sec",
+          "start_offset_sec",
+          "detected_language",
+          "speech_start_sec",
+          "speech_end_sec",
+          "status",
+          "processed_until_sec",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LectureSummaryOut"
+      },
+      "QuestionAdminOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lecture_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lecture Id"
+          },
+          "covered_start_sec": {
+            "type": "number",
+            "title": "Covered Start Sec"
+          },
+          "covered_end_sec": {
+            "type": "number",
+            "title": "Covered End Sec"
+          },
+          "answer_timestamp_sec": {
+            "type": "number",
+            "title": "Answer Timestamp Sec"
+          },
+          "topic_tag": {
+            "type": "string",
+            "title": "Topic Tag"
+          },
+          "question_text": {
+            "type": "string",
+            "title": "Question Text"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "correct_option_index": {
+            "type": "integer",
+            "title": "Correct Option Index"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "importance_score": {
+            "type": "number",
+            "title": "Importance Score"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "is_verified_by_lecturer": {
+            "type": "boolean",
+            "title": "Is Verified By Lecturer"
+          },
+          "is_pinned_mandatory": {
+            "type": "boolean",
+            "title": "Is Pinned Mandatory"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/QuestionStatsSummary"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "lecture_id",
+          "covered_start_sec",
+          "covered_end_sec",
+          "answer_timestamp_sec",
+          "topic_tag",
+          "question_text",
+          "options",
+          "correct_option_index",
+          "explanation",
+          "importance_score",
+          "source",
+          "is_verified_by_lecturer",
+          "is_pinned_mandatory",
+          "is_active",
+          "stats",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "QuestionAdminOut"
+      },
+      "QuestionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lecture_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lecture Id"
+          },
+          "covered_start_sec": {
+            "type": "number",
+            "title": "Covered Start Sec"
+          },
+          "covered_end_sec": {
+            "type": "number",
+            "title": "Covered End Sec"
+          },
+          "answer_timestamp_sec": {
+            "type": "number",
+            "title": "Answer Timestamp Sec"
+          },
+          "topic_tag": {
+            "type": "string",
+            "title": "Topic Tag"
+          },
+          "question_text": {
+            "type": "string",
+            "title": "Question Text"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "correct_option_index": {
+            "type": "integer",
+            "title": "Correct Option Index"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "importance_score": {
+            "type": "number",
+            "title": "Importance Score"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "is_verified_by_lecturer": {
+            "type": "boolean",
+            "title": "Is Verified By Lecturer"
+          },
+          "is_pinned_mandatory": {
+            "type": "boolean",
+            "title": "Is Pinned Mandatory"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "lecture_id",
+          "covered_start_sec",
+          "covered_end_sec",
+          "answer_timestamp_sec",
+          "topic_tag",
+          "question_text",
+          "options",
+          "correct_option_index",
+          "explanation",
+          "importance_score",
+          "source",
+          "is_verified_by_lecturer",
+          "is_pinned_mandatory",
+          "is_active"
+        ],
+        "title": "QuestionOut"
+      },
+      "QuestionStatsSummary": {
+        "properties": {
+          "total_attempts": {
+            "type": "integer",
+            "title": "Total Attempts",
+            "default": 0
+          },
+          "answered_attempts": {
+            "type": "integer",
+            "title": "Answered Attempts",
+            "default": 0
+          },
+          "correct_attempts": {
+            "type": "integer",
+            "title": "Correct Attempts",
+            "default": 0
+          },
+          "skipped_attempts": {
+            "type": "integer",
+            "title": "Skipped Attempts",
+            "default": 0
+          },
+          "rewatched_before_answer_count": {
+            "type": "integer",
+            "title": "Rewatched Before Answer Count",
+            "default": 0
+          },
+          "accuracy_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy Pct"
+          },
+          "rewatch_rate_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewatch Rate Pct"
+          },
+          "skip_rate_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Rate Pct"
+          },
+          "option_counts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Option Counts"
+          },
+          "option_percentages": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Option Percentages"
+          },
+          "needs_attention": {
+            "type": "boolean",
+            "title": "Needs Attention",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "QuestionStatsSummary"
+      },
+      "RephraseRequest": {
+        "properties": {
+          "force_new": {
+            "type": "boolean",
+            "title": "Force New",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RephraseRequest"
+      },
+      "RephrasedQuestionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "question_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Question Id"
+          },
+          "question_text": {
+            "type": "string",
+            "title": "Question Text"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "correct_option_index": {
+            "type": "integer",
+            "title": "Correct Option Index"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "answer_timestamp_sec": {
+            "type": "number",
+            "title": "Answer Timestamp Sec"
+          },
+          "topic_tag": {
+            "type": "string",
+            "title": "Topic Tag"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question_id",
+          "question_text",
+          "options",
+          "correct_option_index",
+          "explanation",
+          "answer_timestamp_sec",
+          "topic_tag"
+        ],
+        "title": "RephrasedQuestionOut"
+      },
+      "SilenceSpan": {
+        "properties": {
+          "start": {
+            "type": "number",
+            "title": "Start"
+          },
+          "end": {
+            "type": "number",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "SilenceSpan"
+      },
+      "SlidesUploadResponse": {
+        "properties": {
+          "tum_stream_id": {
+            "type": "integer",
+            "title": "Tum Stream Id"
+          },
+          "pages_extracted": {
+            "type": "integer",
+            "title": "Pages Extracted"
+          },
+          "characters_extracted": {
+            "type": "integer",
+            "title": "Characters Extracted"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tum_stream_id",
+          "pages_extracted",
+          "characters_extracted",
+          "message"
+        ],
+        "title": "SlidesUploadResponse"
+      },
+      "TopicAttentionItem": {
+        "properties": {
+          "topic_tag": {
+            "type": "string",
+            "title": "Topic Tag"
+          },
+          "question_count": {
+            "type": "integer",
+            "title": "Question Count"
+          },
+          "total_attempts": {
+            "type": "integer",
+            "title": "Total Attempts"
+          },
+          "accuracy_pct": {
+            "type": "number",
+            "title": "Accuracy Pct"
+          },
+          "rewatch_rate_pct": {
+            "type": "number",
+            "title": "Rewatch Rate Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic_tag",
+          "question_count",
+          "total_attempts",
+          "accuracy_pct",
+          "rewatch_rate_pct"
+        ],
+        "title": "TopicAttentionItem"
+      },
+      "UpdateQuestionRequest": {
+        "properties": {
+          "covered_start_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Start Sec"
+          },
+          "covered_end_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered End Sec"
+          },
+          "answer_timestamp_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Timestamp Sec"
+          },
+          "topic_tag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Tag"
+          },
+          "question_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Text"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 4,
+                "minItems": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "correct_option_index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct Option Index"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "importance_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Score"
+          },
+          "is_verified_by_lecturer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Verified By Lecturer"
+          },
+          "is_pinned_mandatory": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Pinned Mandatory"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "UpdateQuestionRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WeakSpotQuestionsRequest": {
+        "properties": {
+          "weak_question_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Weak Question Ids"
+          },
+          "weak_topics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weak Topics"
+          },
+          "exclude_question_texts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Question Texts"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "default": 3
+          }
+        },
+        "type": "object",
+        "title": "WeakSpotQuestionsRequest"
+      },
+      "WeakSpotQuestionsResponse": {
+        "properties": {
+          "tum_stream_id": {
+            "type": "integer",
+            "title": "Tum Stream Id"
+          },
+          "detected_language": {
+            "type": "string",
+            "title": "Detected Language"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/GeneratedPracticeQuestion"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tum_stream_id",
+          "detected_language",
+          "questions"
+        ],
+        "title": "WeakSpotQuestionsResponse"
+      },
+      "uploadLectureSlidesPDF": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_lectures.uploadLectureSlidesPDF"
+      }
+    }
+  }
+}
