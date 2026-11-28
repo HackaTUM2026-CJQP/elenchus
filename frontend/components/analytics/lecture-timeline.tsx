@@ -34,8 +34,8 @@ const MIN_WIDTH_PX = 8;
 /** Overlapping intervals stack upward; more than this share the top row. */
 const MAX_LANES = 4;
 /** Geometry in px. Row 0 lies on the axis, each further row above it; the
- * bars themselves are 8 px high (`h-2`). */
-const LANE_STEP = 14;
+ * bars themselves are 6 px high (`h-1.5`). */
+const LANE_STEP = 11;
 /** The hit area around a bar. */
 const HIT_HEIGHT = 18;
 const TOP_PADDING = 4;
@@ -88,7 +88,7 @@ function ItemDetails({ item }: { item: TimelineItem }) {
         <span
           aria-hidden
           className={cn(
-            "size-3 shrink-0 rounded-[3px]",
+            "size-3 shrink-0",
             band
               ? ACCURACY_BANDS[band].fill
               : "border border-dashed border-muted-foreground/70",
@@ -277,10 +277,10 @@ export function LectureTimeline({
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute inset-x-px top-1/2 h-2 -translate-y-1/2 rounded-[2px] transition-[height] group-hover/item:h-3 group-focus-visible/item:h-3 group-data-selected/item:outline-2 group-data-selected/item:outline-offset-2 group-data-selected/item:outline-foreground",
+                      "absolute inset-x-px top-1/2 h-1.5 -translate-y-1/2 transition-[height] group-hover/item:h-2 group-focus-visible/item:h-2 group-data-selected/item:outline-2 group-data-selected/item:outline-offset-2 group-data-selected/item:outline-foreground",
                       fill ??
                         "border border-dashed border-muted-foreground/70 bg-background",
-                      isActive && "h-3",
+                      isActive && "h-2",
                     )}
                   />
                 </Tooltip.Trigger>
@@ -303,6 +303,11 @@ export function LectureTimeline({
                     index !== all.length - 1 &&
                     ((all.length > 5 && index % 2 === 1) || x(tick) > 85) &&
                     "max-sm:hidden",
+                  // Too close to the end label, which would overlap it.
+                  index !== 0 &&
+                    index !== all.length - 1 &&
+                    x(tick) > 90 &&
+                    "hidden",
                 )}
                 style={
                   index === 0 || index === all.length - 1
