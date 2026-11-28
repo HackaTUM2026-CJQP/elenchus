@@ -12,19 +12,19 @@ import {
   type ReactNode,
 } from "react";
 
-import { cn } from "cn";
-import {
-  ArrowRight,
-  CircleCheck,
-  CircleX,
-  LoaderCircle,
-  RotateCcw,
-} from "lucide-react";
+import { ArrowRight, LoaderCircle, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
 import { formatClock, OPTION_LETTERS } from "@/lib/format";
 
+import {
+  AccuracyMeter,
+  AnswerOption,
+  FeedbackNote,
+  optionState,
+  ResultList,
+} from "../answer-ui";
 import { isOwnEnterTarget, isPlainKey } from "../dialog-keys";
 import { answerPracticeItem, type PracticeItem } from "./model";
 
@@ -96,37 +96,39 @@ export function PracticeRunner({
   }, [outcome, focusKey, index, item?.key]);
 
   if (finished) {
-    const results = entries.flatMap((e) =>
+    const answered = entries.flatMap((e) =>
       e.status === "ready" && outcomes[e.item.key]
-        ? [outcomes[e.item.key]!]
+        ? [{ item: e.item, outcome: outcomes[e.item.key]! }]
         : [],
     );
-    const correct = results.filter((r) => r.isCorrect).length;
+    const correct = answered.filter((a) => a.outcome.isCorrect).length;
     return (
       <div className="flex flex-col gap-3">
-        <h3
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-lg font-semibold tabular-nums outline-none"
-        >
-          {correct} of {results.length} correct
-        </h3>
-        <ol className="flex flex-wrap gap-2" aria-label="Results per question">
-          {results.map((result, i) => (
-            <li
-              key={i}
-              className={cn(
-                "size-3 rounded-full",
-                result.isCorrect ? "bg-emerald-600" : "bg-red-600",
-              )}
-              title={`Question ${i + 1}: ${result.isCorrect ? "correct" : "wrong"}`}
-            >
-              <span className="sr-only">
-                Question {i + 1}: {result.isCorrect ? "correct" : "wrong"}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <h3
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-xl font-semibold tabular-nums outline-none"
+          >
+            {correct} of {answered.length} correct
+          </h3>
+          {answered.length > 0 ? (
+            <AccuracyMeter
+              fraction={correct / answered.length}
+              className="pb-1"
+            />
+          ) : null}
+        </div>
+        {answered.length > 0 ? (
+          <ResultList
+            lang={language}
+            items={answered.map(({ item, outcome }) => ({
+              key: item.key,
+              text: item.text,
+              result: outcome.isCorrect ? "correct" : "wrong",
+            }))}
+          />
+        ) : null}
         <div className="flex flex-wrap justify-end gap-2">
           {finishedActions}
         </div>
@@ -180,13 +182,13 @@ export function PracticeRunner({
   return (
     <div className="flex flex-col gap-3" onKeyDown={onKeyDown}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        <p className="text-sm font-semibold">
           Question {index + 1} of {entries.length}
         </p>
         {item?.note ? (
           <span
             lang={item.questionId === null ? language : undefined}
-            className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+            className="inline-flex h-6 items-center rounded-md bg-muted px-2 text-xs font-medium text-muted-foreground"
           >
             {item.note}
           </span>
@@ -223,104 +225,39 @@ export function PracticeRunner({
             ref={headingRef}
             tabIndex={-1}
             lang={language}
-            className="text-base leading-snug font-semibold outline-none @md:text-lg"
+            className="text-base leading-snug font-semibold outline-none @md:text-[1.0625rem]"
           >
             {item.text}
           </h3>
           <div role="group" aria-label="Answer options" className="grid gap-2">
-            {item.order.map((optionIndex, displayIndex) => {
-              const text = item.options[optionIndex] ?? "";
-              const letter = OPTION_LETTERS[displayIndex] ?? "";
-              const isCorrectOption = optionIndex === item.correctOptionIndex;
-              const isSelected = outcome?.selectedOptionIndex === optionIndex;
-              let state: "idle" | "correct" | "wrong" | "dim" = "idle";
-              if (outcome) {
-                state = isCorrectOption
-                  ? "correct"
-                  : isSelected
-                    ? "wrong"
-                    : "dim";
-              }
-              return (
-                <button
-                  key={`${item.key}-${optionIndex}`}
-                  type="button"
-                  disabled={Boolean(outcome)}
-                  onClick={() => choose(displayIndex)}
-                  aria-label={`${letter}: ${text}${
-                    state === "correct"
-                      ? isSelected
-                        ? " (your answer, correct)"
-                        : " (correct answer)"
-                      : state === "wrong"
-                        ? " (your answer, wrong)"
-                        : ""
-                  }`}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-default",
-                    state === "idle" &&
-                      "border-border bg-background hover:border-foreground/30 hover:bg-muted",
-                    state === "correct" &&
-                      "border-emerald-600 bg-emerald-600/12 text-emerald-900 dark:text-emerald-100",
-                    state === "wrong" &&
-                      "border-red-600 bg-red-600/12 text-red-900 dark:text-red-100",
-                    state === "dim" && "border-border bg-background opacity-55",
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "flex size-6 shrink-0 items-center justify-center rounded-md border text-xs font-semibold",
-                      state === "correct" &&
-                        "border-emerald-600 bg-emerald-600 text-white",
-                      state === "wrong" &&
-                        "border-red-600 bg-red-600 text-white",
-                    )}
-                  >
-                    {state === "correct" ? (
-                      <CircleCheck className="size-4" />
-                    ) : state === "wrong" ? (
-                      <CircleX className="size-4" />
-                    ) : (
-                      letter
-                    )}
-                  </span>
-                  <span lang={language} className="min-w-0 pt-0.5 break-words">
-                    {text}
-                  </span>
-                </button>
-              );
-            })}
+            {item.order.map((optionIndex, displayIndex) => (
+              <AnswerOption
+                key={`${item.key}-${optionIndex}`}
+                letter={OPTION_LETTERS[displayIndex] ?? ""}
+                text={item.options[optionIndex] ?? ""}
+                lang={language}
+                state={optionState(
+                  Boolean(outcome),
+                  optionIndex === item.correctOptionIndex,
+                  outcome?.selectedOptionIndex === optionIndex,
+                )}
+                isSelected={outcome?.selectedOptionIndex === optionIndex}
+                disabled={Boolean(outcome)}
+                onClick={() => choose(displayIndex)}
+              />
+            ))}
           </div>
         </>
       ) : null}
 
       <div role="status" aria-live="polite">
         {item && outcome ? (
-          <div
-            className={cn(
-              "rounded-lg border-l-4 px-3 py-2 text-sm",
-              outcome.isCorrect
-                ? "border-emerald-600 bg-emerald-600/8"
-                : "border-red-600 bg-red-600/8",
-            )}
-          >
-            <p className="font-semibold">
-              {outcome.isCorrect
-                ? "Correct!"
-                : `Not quite. The correct answer is ${
-                    OPTION_LETTERS[correctDisplay] ?? ""
-                  }.`}
-            </p>
-            {item.explanation ? (
-              <p
-                lang={language}
-                className="mt-1 leading-relaxed text-muted-foreground"
-              >
-                {item.explanation}
-              </p>
-            ) : null}
-          </div>
+          <FeedbackNote
+            correct={outcome.isCorrect}
+            correctLetter={OPTION_LETTERS[correctDisplay] ?? ""}
+            explanation={item.explanation}
+            lang={language}
+          />
         ) : null}
       </div>
 
@@ -330,7 +267,7 @@ export function PracticeRunner({
             variant="ghost"
             size="sm"
             onClick={() => onRewatch(item.answerTimestampSec)}
-            className="focus-visible:ring-ring/60"
+            className="-ml-1.5 text-primary-ink hover:bg-primary/8 hover:text-primary-ink"
           >
             <RotateCcw aria-hidden="true" />
             Rewatch at{" "}
@@ -339,9 +276,10 @@ export function PracticeRunner({
           {outcome ? (
             <Button
               ref={nextRef}
+              size="lg"
               onClick={next}
               aria-keyshortcuts="Enter"
-              className="focus-visible:ring-ring/60"
+              className="px-3.5"
             >
               {isLast ? "See results" : "Next question"}
               <ArrowRight aria-hidden="true" />
