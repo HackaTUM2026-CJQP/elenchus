@@ -1,7 +1,9 @@
 /**
  * Marks the lecture's quizzes on TUM Live's progress bar (issue #48), so a
- * student sees where the video will stop: a short blue stretch of the bar for
- * a quiz that is still ahead, a faint one for a quiz that is done.
+ * student sees where the video will stop and how the quizzes went: a short
+ * stretch of the bar, blue for a quiz that is still ahead, green for one done
+ * without mistakes, orange for one with mistakes and faint for one that was
+ * only skipped.
  *
  * The marks live in a layer inside every player's `.vjs-progress-holder`
  * (next to TUM Live's own `.watch-seekbar-overlay`), so they follow the bar
@@ -12,7 +14,7 @@
 import { MAX_NATURAL_STEP_SEC } from "@/lib/quiz/playback";
 
 import type { PlayerTracker } from "./player";
-import type { ContentState, QuizMarker, Store } from "./store";
+import type { ContentState, QuizMarker, QuizMarkerState, Store } from "./store";
 
 /** Marks our layer; its value is what the layer shows, so an unchanged
  * layer is left alone (changing it would wake the player tracker's
@@ -23,13 +25,18 @@ const MARKER_WIDTH_PX = 10;
 /** How far a mark reaches above and below the bar, so it stands out from
  * the thin (3px) bar. */
 const MARKER_OVERHANG_PX = 2;
-const UPCOMING_COLOR = "#4ea4ff";
-const DONE_COLOR = "rgba(255, 255, 255, 0.45)";
+const MARKER_COLORS: Readonly<Record<QuizMarkerState, string>> = {
+  upcoming: "#4ea4ff",
+  correct: "#22c55e",
+  // TUM orange, the quiz's colour for a wrong answer.
+  mistakes: "#e37222",
+  skipped: "rgba(255, 255, 255, 0.45)",
+};
 
 export interface MarkerPosition {
   /** Centre of the mark, in percent of the bar. */
   leftPercent: number;
-  upcoming: boolean;
+  state: QuizMarkerState;
 }
 
 /** Where the marks go on the bar of a video that is `durationSec` long;
@@ -50,13 +57,13 @@ export function markerPositions(
     )
     .map((marker) => ({
       leftPercent: (Math.min(marker.atSec, durationSec) / durationSec) * 100,
-      upcoming: marker.upcoming,
+      state: marker.state,
     }));
 }
 
 function signatureOf(positions: readonly MarkerPosition[]): string {
   return positions
-    .map((p) => `${p.leftPercent.toFixed(3)}${p.upcoming ? "u" : "d"}`)
+    .map((p) => `${p.leftPercent.toFixed(3)}:${p.state}`)
     .join(" ");
 }
 
@@ -70,7 +77,7 @@ function createMark(position: MarkerPosition): HTMLElement {
     "border-radius: 2px",
     `left: ${position.leftPercent.toFixed(3)}%`,
     "transform: translateX(-50%)",
-    `background: ${position.upcoming ? UPCOMING_COLOR : DONE_COLOR}`,
+    `background: ${MARKER_COLORS[position.state]}`,
   ].join("; ");
   return mark;
 }

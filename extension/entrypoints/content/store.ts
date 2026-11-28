@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 import type { QuizDataOut } from "@/lib/api-client";
 import type { FeedbackPayload } from "@/lib/messaging";
 import type { QuizFlowState } from "@/lib/quiz/quiz-flow";
-import type { LectureSession } from "@/lib/session-store";
+import type { BlockOutcome, LectureSession } from "@/lib/session-store";
 
 export interface UiLecture {
   tumStreamId: number;
@@ -18,12 +18,15 @@ export interface UiLecture {
   startOffsetSec: number;
 }
 
+/** Where a quiz stands, which sets the colour of its mark: `upcoming` while
+ * it can still pause the video, otherwise how the block went. */
+export type QuizMarkerState = "upcoming" | BlockOutcome;
+
 /** A quiz's mark on TUM Live's progress bar. */
 export interface QuizMarker {
   /** Player seconds (not recording seconds). */
   atSec: number;
-  /** The quiz can still pause the video; false once it is done or skipped. */
-  upcoming: boolean;
+  state: QuizMarkerState;
 }
 
 export interface ContentState {

@@ -11,6 +11,7 @@ import { question, slot } from "@/lib/quiz/test-fixtures";
 import {
   finishQuizBlock,
   getLectureSession,
+  recordAnswer,
   resetQuizProgress,
   startQuizBlock,
   storeRephrase,
@@ -294,22 +295,73 @@ describe("LectureController and the progress bar markers", () => {
   it("marks the planned quiz as upcoming", async () => {
     await startWithQuiz();
 
-    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: true }]);
+    expect(store.get().quizMarkers).toEqual([
+      { atSec: 1200, state: "upcoming" },
+    ]);
   });
 
-  it("turns the marker into a done one once the block is finished", async () => {
-    await startWithQuiz();
-
+  /** Finishes the quiz at 20:00 with this first answer to q1 (none: the
+   * block was closed without an answer). */
+  async function finishQuizWith(
+    answer: { isCorrect: boolean; skipped: boolean } | null,
+  ) {
     await startQuizBlock(REF.tumStreamId, {
       id: "slot-1",
       breakSlotId: 1,
       triggerTimeSec: 1200,
       questionIds: ["q1"],
     });
+    if (answer) {
+      await recordAnswer(REF.tumStreamId, {
+        questionId: "q1",
+        blockId: "slot-1",
+        selectedOptionIndex: answer.skipped ? null : answer.isCorrect ? 0 : 1,
+        rewatchedBeforeAnswer: false,
+        ...answer,
+      });
+    }
     await finishQuizBlock(REF.tumStreamId, "slot-1");
     await vi.advanceTimersByTimeAsync(0);
+  }
 
-    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: false }]);
+  it("turns a quiz without mistakes green", async () => {
+    await startWithQuiz();
+
+    await finishQuizWith({ isCorrect: true, skipped: false });
+
+    expect(store.get().quizMarkers).toEqual([
+      { atSec: 1200, state: "correct" },
+    ]);
+  });
+
+  it("turns a quiz with a wrong answer orange", async () => {
+    await startWithQuiz();
+
+    await finishQuizWith({ isCorrect: false, skipped: false });
+
+    expect(store.get().quizMarkers).toEqual([
+      { atSec: 1200, state: "mistakes" },
+    ]);
+  });
+
+  it("marks a quiz that was only skipped as skipped", async () => {
+    await startWithQuiz();
+
+    await finishQuizWith({ isCorrect: false, skipped: true });
+
+    expect(store.get().quizMarkers).toEqual([
+      { atSec: 1200, state: "skipped" },
+    ]);
+  });
+
+  it("marks a quiz closed without any answer as skipped", async () => {
+    await startWithQuiz();
+
+    await finishQuizWith(null);
+
+    expect(store.get().quizMarkers).toEqual([
+      { atSec: 1200, state: "skipped" },
+    ]);
   });
 
   it("shows no markers while quizzes are off for the lecture", async () => {
@@ -422,7 +474,12 @@ describe("LectureController and starting the quizzes over", () => {
 
     watchAcrossQuiz();
     expect(store.get().quiz).toBeNull();
-    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: false }]);
+    // The shuffled options decide whether option 0 was the right one.
+    const { isCorrect } = (await getLectureSession(REF.tumStreamId)).answers
+      .q1!;
+    expect(store.get().quizMarkers).toEqual([
+      { atSec: 1200, state: isCorrect ? "correct" : "mistakes" },
+    ]);
 
     await controller.resetProgress();
 
@@ -431,7 +488,9 @@ describe("LectureController and starting the quizzes over", () => {
     expect(session.answers).toEqual({});
     expect(session.summaryShownAt).toBeNull();
     expect(controller.snapshot().score.asked).toBe(0);
-    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: true }]);
+    expect(store.get().quizMarkers).toEqual([
+      { atSec: 1200, state: "upcoming" },
+    ]);
     watchAcrossQuiz();
     expect(store.get().quiz?.questions.map((q) => q.id)).toEqual(["q1"]);
   });
