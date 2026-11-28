@@ -175,10 +175,16 @@ export default defineContentScript({
     };
 
     // WXT fires this from the Navigation API's `navigate` event, before
-    // `location` changes, so the new URL comes from the event.
-    ctx.addEventListener(window, "wxt:locationchange", (event) =>
-      syncWithLocation(event.newUrl),
-    );
+    // `location` changes, so the new URL comes from the event. Downloads
+    // (the summary's `blob:` export links) fire it too but stay on the page.
+    ctx.addEventListener(window, "wxt:locationchange", (event) => {
+      if (
+        event.newUrl.protocol === "https:" ||
+        event.newUrl.protocol === "http:"
+      ) {
+        syncWithLocation(event.newUrl);
+      }
+    });
 
     const darkObserver = new MutationObserver(() => {
       const dark = isDarkPage();

@@ -195,7 +195,7 @@ function statusLine(
     case "no_questions":
       return {
         icon: Info,
-        text: "No quizzes could be generated for this lecture.",
+        text: "No quizzes can be generated for this lecture.",
       };
     case "failed":
       return {
@@ -228,6 +228,9 @@ function LectureStatusCard({
   const status = statusLine(lecture, quizzesEnabled);
   const { score } = lecture;
   const StatusIcon = status.icon;
+  // Without questions and answers there is nothing to score or summarize:
+  // the status line says so once and the card stays quiet.
+  const nothingToShow = lecture.phase === "no_questions" && score.asked === 0;
 
   async function openSummary() {
     setSummaryError(null);
@@ -252,13 +255,15 @@ function LectureStatusCard({
         <CardDescription className="line-clamp-2">
           {lecture.courseName ?? lecture.courseSlug}
         </CardDescription>
-        <CardAction>
-          {score.accuracy === null ? (
-            <Badge variant="outline">No answers yet</Badge>
-          ) : (
-            <Badge>{formatPercent(score.accuracy)} correct</Badge>
-          )}
-        </CardAction>
+        {nothingToShow ? null : (
+          <CardAction>
+            {score.accuracy === null ? (
+              <Badge variant="outline">No answers yet</Badge>
+            ) : (
+              <Badge>{formatPercent(score.accuracy)} correct</Badge>
+            )}
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p
@@ -301,15 +306,17 @@ function LectureStatusCard({
           />
         ) : null}
       </CardContent>
-      <CardFooter className="flex flex-col items-stretch gap-2">
-        <Button onClick={() => void openSummary()}>
-          <ListChecks data-icon="inline-start" />
-          Open Lecture Summary
-        </Button>
-        {summaryError ? (
-          <p className="text-xs text-destructive">{summaryError}</p>
-        ) : null}
-      </CardFooter>
+      {nothingToShow ? null : (
+        <CardFooter className="flex flex-col items-stretch gap-2">
+          <Button onClick={() => void openSummary()}>
+            <ListChecks data-icon="inline-start" />
+            Open Lecture Summary
+          </Button>
+          {summaryError ? (
+            <p className="text-xs text-destructive">{summaryError}</p>
+          ) : null}
+        </CardFooter>
+      )}
     </Card>
   );
 }

@@ -8,7 +8,6 @@ import { cn } from "cn";
 import { computeLectureScore, emptyLectureSession } from "@/lib/session-store";
 
 import { BackToQuizPill } from "./back-to-quiz-pill";
-import { LectureSummary } from "./lecture-summary";
 import { QuizOverlay } from "./quiz-overlay";
 import {
   useStore,
@@ -16,6 +15,7 @@ import {
   type ContentState,
   type Store,
 } from "./store";
+import { LectureSummary } from "./summary/lecture-summary";
 
 export function App({
   store,
@@ -24,7 +24,7 @@ export function App({
   store: Store<ContentState>;
   actions: ContentActions;
 }) {
-  const { lecture, quiz, summaryOpen, session, dark, focusKey } =
+  const { lecture, quiz, summaryOpen, session, quizData, dark, focusKey } =
     useStore(store);
   if (!lecture) {
     return null;
@@ -55,6 +55,7 @@ export function App({
         <LectureSummary
           lecture={lecture}
           session={session}
+          quizData={quizData}
           focusKey={focusKey}
           actions={actions}
         />

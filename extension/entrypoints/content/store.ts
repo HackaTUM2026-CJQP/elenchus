@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 
+import type { QuizDataOut } from "@/lib/api-client";
 import type { QuizFlowState } from "@/lib/quiz/quiz-flow";
 import type { LectureSession } from "@/lib/session-store";
 
@@ -23,6 +24,8 @@ export interface ContentState {
   /** The lecture summary card is open. */
   summaryOpen: boolean;
   session: LectureSession | null;
+  /** The lecture's questions for the summary; null until loaded. */
+  quizData: QuizDataOut | null;
   /** Follow TUM Live's dark mode. */
   dark: boolean;
   /** Changes whenever the card should take the keyboard focus again (a new
@@ -71,6 +74,7 @@ export const initialContentState: ContentState = {
   quiz: null,
   summaryOpen: false,
   session: null,
+  quizData: null,
   dark: false,
   focusKey: 0,
 };
