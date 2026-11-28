@@ -16,6 +16,7 @@ import {
 } from "@/lib/tum-live";
 
 import { App } from "./App";
+import { createExplainFeature } from "./explain/feature";
 import { installKeyboardGuard } from "./keyboard-guard";
 import { LectureController } from "./lecture-controller";
 import { PlayerTracker, type PlayerRef } from "./player";
@@ -84,6 +85,8 @@ export default defineContentScript({
       dark: isDarkPage(),
     });
     let page: RecordingPage | null = null;
+    // "Explain what just happened" on a manual pause.
+    const explain = createExplainFeature(store);
 
     // The UI's buttons call the controller of the current recording.
     const actions: ContentActions = {
@@ -108,7 +111,12 @@ export default defineContentScript({
       isolateEvents: ISOLATED_EVENTS,
       onMount(container) {
         const root = createRoot(container);
-        root.render(<App store={store} actions={actions} />);
+        root.render(
+          <>
+            <App store={store} actions={actions} />
+            {explain.element}
+          </>,
+        );
         return root;
       },
       onRemove(root) {
@@ -140,11 +148,13 @@ export default defineContentScript({
       void controller.start().catch((error: unknown) => {
         console.error("Could not set up the lecture:", error);
       });
+      const stopExplain = explain.attach(ref, tracker);
       tracker.start();
       return {
         ref,
         controller,
         dispose() {
+          stopExplain();
           controller.dispose();
           tracker.stop();
           attachUi(null);
