@@ -8,6 +8,8 @@ import {
   type MessageResult,
 } from "@/lib/messaging";
 import { question, slot } from "@/lib/quiz/test-fixtures";
+import { getLectureSession } from "@/lib/session-store";
+import { updateSettings } from "@/lib/settings";
 
 import { LectureController } from "./lecture-controller";
 import type { PlayerTracker } from "./player";
@@ -159,5 +161,94 @@ describe("LectureController and courses without quizzes", () => {
 
     expect(sentTypes().length).toBeGreaterThan(1);
     expect(store.get().courseNotEnabled).toBe(false);
+  });
+});
+
+describe("LectureController and question feedback", () => {
+  let store: Store<ContentState>;
+  let controller: LectureController;
+  const DOWNVOTE = {
+    vote: "down",
+    reason: "off_topic",
+    comment: "Not covered yet",
+  } as const;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fakeBrowser.reset();
+    send.mockReset();
+    store = createStore<ContentState>({ ...initialContentState });
+    const player = {
+      player: null,
+      subscribe: () => () => {},
+      pauseAll: vi.fn(() => []),
+      play: vi.fn(),
+      seek: vi.fn(),
+    } as unknown as PlayerTracker;
+    controller = new LectureController(REF, store, player);
+  });
+
+  afterEach(() => {
+    controller.dispose();
+    vi.useRealTimers();
+  });
+
+  async function startWithSharing(shareAnonymousStats: boolean) {
+    await updateSettings({ shareAnonymousStats });
+    answer({
+      ingest: [{ ok: false, error: "Can't reach the quiz server." }],
+      submitFeedback: [{ ok: true, data: {} }],
+      deleteFeedback: [{ ok: true, data: {} }],
+    });
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  function sentFeedback() {
+    return send.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.type === "submitFeedback");
+  }
+
+  it("hides the buttons and sends nothing while sharing is off", async () => {
+    await startWithSharing(false);
+    expect(store.get().shareAnonymousStats).toBe(false);
+
+    controller.submitFeedback("q1", DOWNVOTE);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentFeedback()).toEqual([]);
+    const session = await getLectureSession(REF.tumStreamId);
+    expect(session.feedback).toEqual({});
+  });
+
+  it("sends the vote, reason and note while sharing is on", async () => {
+    await startWithSharing(true);
+    expect(store.get().shareAnonymousStats).toBe(true);
+
+    controller.submitFeedback("q1", DOWNVOTE);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentFeedback()).toEqual([
+      { type: "submitFeedback", question_id: "q1", feedback: DOWNVOTE },
+    ]);
+  });
+
+  it("takes a vote back even after sharing was turned off", async () => {
+    await startWithSharing(false);
+
+    controller.clearFeedback("q1");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentTypes()).toContain("deleteFeedback");
+  });
+
+  it("hides the buttons as soon as sharing is turned off", async () => {
+    await startWithSharing(true);
+
+    await updateSettings({ shareAnonymousStats: false });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.get().shareAnonymousStats).toBe(false);
   });
 });

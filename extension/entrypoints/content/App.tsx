@@ -24,8 +24,16 @@ export function App({
   store: Store<ContentState>;
   actions: ContentActions;
 }) {
-  const { lecture, quiz, summaryOpen, session, quizData, dark, focusKey } =
-    useStore(store);
+  const {
+    lecture,
+    quiz,
+    summaryOpen,
+    session,
+    quizData,
+    shareAnonymousStats,
+    dark,
+    focusKey,
+  } = useStore(store);
   if (!lecture) {
     return null;
   }
@@ -45,6 +53,7 @@ export function App({
           quiz={quiz}
           lectureScore={lectureScore}
           feedbackByQuestion={session?.feedback ?? {}}
+          feedbackEnabled={shareAnonymousStats}
           focusKey={focusKey}
           actions={actions}
         />

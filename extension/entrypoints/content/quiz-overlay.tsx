@@ -49,6 +49,8 @@ export interface QuizOverlayProps {
   lectureScore: LectureScore;
   /** Student's feedback per question ID, stored locally. */
   feedbackByQuestion: Record<string, QuestionFeedbackRecord>;
+  /** Show the thumbs up/down ("Share anonymous stats" is on). */
+  feedbackEnabled: boolean;
   /** Changes when the card should take the focus again. */
   focusKey: number;
   actions: ContentActions;
@@ -69,6 +71,7 @@ export function QuizOverlay({
   quiz,
   lectureScore,
   feedbackByQuestion,
+  feedbackEnabled,
   focusKey,
   actions,
 }: QuizOverlayProps) {
@@ -141,6 +144,7 @@ export function QuizOverlay({
             question={question}
             lectureScore={lectureScore}
             feedback={feedbackByQuestion[question.id]}
+            feedbackEnabled={feedbackEnabled}
             titleId={titleId}
             focusKey={focusKey}
             actions={actions}
@@ -221,6 +225,7 @@ function QuestionView({
   question,
   lectureScore,
   feedback,
+  feedbackEnabled,
   titleId,
   focusKey,
   actions,
@@ -229,6 +234,7 @@ function QuestionView({
   question: QuizQuestion;
   lectureScore: LectureScore;
   feedback: QuestionFeedbackRecord | undefined;
+  feedbackEnabled: boolean;
   titleId: string;
   focusKey: number;
   actions: ContentActions;
@@ -237,6 +243,7 @@ function QuestionView({
   const nextRef = useRef<HTMLButtonElement>(null);
   const [reasonOpen, setReasonOpen] = useState(false);
   const answered = quiz.phase === "feedback";
+  const showFeedback = answered && feedbackEnabled;
   const isLast =
     quiz.results.findIndex(
       (result, index) => index > quiz.index && result === null,
@@ -267,7 +274,7 @@ function QuestionView({
         </div>
         <div className="flex items-center gap-1.5">
           <SourceBadge question={question} />
-          {answered ? (
+          {showFeedback ? (
             <QuestionFeedbackCorner
               questionId={question.id}
               feedback={feedback}
@@ -294,7 +301,7 @@ function QuestionView({
           {question.question_text}
         </h2>
 
-        {answered ? (
+        {showFeedback ? (
           <DownvoteReasonPanel
             key={`${question.id}-${feedback?.vote ?? "none"}`}
             questionId={question.id}
@@ -340,7 +347,7 @@ function QuestionView({
               correctLetter={OPTION_LETTERS[correctDisplay] ?? ""}
               explanation={question.explanation}
               action={
-                feedback?.vote === "down" && !reasonOpen ? (
+                showFeedback && feedback?.vote === "down" && !reasonOpen ? (
                   <button
                     type="button"
                     onClick={() => setReasonOpen(true)}

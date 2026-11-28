@@ -73,6 +73,8 @@ recording that requires a login; it uses them only in memory while it
 processes the lecture and never stores or logs them. The extension never logs
 them or keeps them in `storage.local` either, and the background script
 forwards only https HLS playlists on TUM Live's hosts. Cookies, the session
-and the password never leave the browser. Attempts carry only
-`hex(SHA-256(installId + ":" + questionId))`, and nothing is sent when "Share
-anonymous stats" is off. Progress and answer history stay in `storage.local`.
+and the password never leave the browser. Attempts and question
+feedback (thumbs up or down, an optional reason and a note of up to 500
+characters) carry only `hex(SHA-256(installId + ":" + questionId))`, and
+nothing is sent when "Share anonymous stats" is off; the thumbs are hidden
+then. Taking a vote back deletes it on the server, also with sharing off. Progress and answer history stay in `storage.local`.
