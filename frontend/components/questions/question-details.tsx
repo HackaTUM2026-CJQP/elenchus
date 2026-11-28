@@ -58,6 +58,7 @@ import {
   tumLiveUrl,
 } from "@/lib/format";
 import { closeQuestion } from "@/lib/question-selection";
+import { cn } from "@/lib/utils";
 
 function SettingRow({
   label,
@@ -255,14 +256,32 @@ export function QuestionDetails({
           aside={
             stats.thumbs_up > 0 || stats.thumbs_down > 0 ? (
               <span className="inline-flex items-center gap-3 text-caption tabular-nums">
-                <span className="inline-flex items-center gap-1 text-foreground">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1",
+                    stats.thumbs_up > 0
+                      ? "text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
                   <ThumbsUpIcon
-                    className="size-3.5 text-emerald-600 dark:text-emerald-400"
+                    className={cn(
+                      "size-3.5",
+                      stats.thumbs_up > 0 &&
+                        "text-emerald-600 dark:text-emerald-400",
+                    )}
                     aria-hidden
                   />
                   {stats.thumbs_up}
                 </span>
-                <span className="text-status-critical inline-flex items-center gap-1">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1",
+                    stats.thumbs_down > 0
+                      ? "text-accuracy-weak-ink"
+                      : "text-muted-foreground",
+                  )}
+                >
                   <ThumbsDownIcon className="size-3.5" aria-hidden />
                   {stats.thumbs_down}
                 </span>

@@ -1,4 +1,4 @@
-import { CircleCheckIcon } from "lucide-react";
+import { CheckIcon, CircleCheckIcon } from "lucide-react";
 
 import { QuestionLink } from "@/components/questions/question-link";
 
@@ -16,6 +16,7 @@ import {
   OPTION_LETTERS,
   pluralize,
 } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /** The wrong answer that pulled most students away, as a short hint. */
 function CommonMistake({ question }: { question: QuestionWithStats }) {
@@ -31,6 +32,77 @@ function CommonMistake({ question }: { question: QuestionWithStats }) {
         {formatPercent(counts[index] / answered)} chose {OPTION_LETTERS[index]}:
       </span>{" "}
       {question.options[index]}
+    </span>
+  );
+}
+
+/**
+ * How the answers spread over the four options: the correct one in blue, the
+ * wrong one most students picked in orange, the rest in grey. Shows at a
+ * glance whether students guessed or share one misconception.
+ */
+function ChoiceBars({ question }: { question: QuestionWithStats }) {
+  const counts = question.stats.choice_counts;
+  const answered = counts.reduce((sum, count) => sum + count, 0);
+  if (answered === 0) {
+    return null;
+  }
+  const correct = question.correct_option_index;
+  const trap = mostChosenWrong(counts, correct);
+  const label = counts
+    .map(
+      (count, index) =>
+        `${OPTION_LETTERS[index]} ${formatPercent(count / answered)}${index === correct ? " (correct)" : ""}`,
+    )
+    .join(", ");
+  return (
+    <span
+      role="img"
+      aria-label={`Answers: ${label}.`}
+      className="flex flex-col gap-1"
+    >
+      {counts.map((count, index) => {
+        const share = count / answered;
+        return (
+          <span
+            key={index}
+            aria-hidden
+            className="grid grid-cols-[0.875rem_minmax(0,1fr)_2.25rem_0.875rem] items-center gap-x-2 text-xs"
+          >
+            <span
+              className={cn(
+                "text-muted-foreground",
+                index === correct && "font-semibold text-foreground",
+              )}
+            >
+              {OPTION_LETTERS[index]}
+            </span>
+            <span className="relative h-1.5 overflow-hidden rounded-full bg-muted">
+              {count > 0 && (
+                <span
+                  className={cn(
+                    "absolute inset-y-0 left-0 min-w-1.5 rounded-full",
+                    index === correct
+                      ? "bg-accuracy-solid"
+                      : index === trap
+                        ? "bg-accuracy-weak"
+                        : "bg-muted-foreground/40",
+                  )}
+                  style={{ width: `${share * 100}%` }}
+                />
+              )}
+            </span>
+            <span className="text-right text-muted-foreground tabular-nums">
+              {formatPercent(share)}
+            </span>
+            {index === correct ? (
+              <CheckIcon className="size-3.5 text-muted-foreground" />
+            ) : (
+              <span />
+            )}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -77,7 +149,7 @@ export function NeedsAttention({
               <li key={item.question_id}>
                 <QuestionLink
                   questionId={item.question_id}
-                  className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 py-3.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 py-3.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:grid-cols-[4.5rem_minmax(0,1fr)_13rem] md:gap-x-8"
                 >
                   <span className="text-xl font-semibold text-accuracy-weak-ink tabular-nums">
                     {formatPercent(item.accuracy)}
@@ -96,6 +168,11 @@ export function NeedsAttention({
                       {pluralize(answers, question ? "answer" : "attempt")}.
                     </span>
                   </span>
+                  {question && (
+                    <span className="col-start-2 max-w-64 md:col-start-3 md:max-w-none md:pt-1">
+                      <ChoiceBars question={question} />
+                    </span>
+                  )}
                 </QuestionLink>
               </li>
             );

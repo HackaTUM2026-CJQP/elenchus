@@ -2,6 +2,10 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 
+import { Tooltip } from "@base-ui/react/tooltip";
+
+import { AccuracyLegend } from "@/components/accuracy";
+
 import { ACCURACY_BANDS, accuracyBand } from "@/lib/accuracy";
 import { formatPercent, formatTimestamp, pluralize } from "@/lib/format";
 import { openQuestion, useSelectedQuestionId } from "@/lib/question-selection";
@@ -48,17 +52,6 @@ function timeTicks(start: number, end: number): number[] {
   return ticks;
 }
 
-/** Keeps the tooltip inside the timeline near the left and right edges. */
-function horizontalAlign(x: number) {
-  if (x < 18) {
-    return "-translate-x-3";
-  }
-  if (x > 82) {
-    return "-translate-x-[calc(100%-0.75rem)]";
-  }
-  return "-translate-x-1/2";
-}
-
 /** Row per interval: the lowest row where it doesn't overlap another one
  * (row 0 lies on the axis). */
 function assignLanes(
@@ -83,25 +76,14 @@ function assignLanes(
   return lanes;
 }
 
-function ItemTooltip({
-  item,
-  x,
-  top,
-}: {
-  item: TimelineItem;
-  x: number;
-  top: number;
-}) {
+function triggerId(id: string) {
+  return `timeline-${id}`;
+}
+
+function ItemDetails({ item }: { item: TimelineItem }) {
   const band = accuracyBand(item.accuracy);
   return (
-    <div
-      role="presentation"
-      className={cn(
-        "pointer-events-none absolute z-30 w-72 max-w-[85vw] -translate-y-[calc(100%+0.5rem)] rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg",
-        horizontalAlign(x),
-      )}
-      style={{ left: `${x}%`, top }}
-    >
+    <>
       <p className="flex items-center gap-2 text-caption">
         <span
           aria-hidden
@@ -141,7 +123,7 @@ function ItemTooltip({
         {item.topic}
         {!item.active && ". Hidden from students"}
       </p>
-    </div>
+    </>
   );
 }
 
@@ -149,8 +131,9 @@ function ItemTooltip({
  * The lecture as a timeline: each question is an interval right on the axis
  * over the part of the lecture it asks about, in the color of its accuracy.
  * Overlapping intervals stack upward. Hovering or focusing one shows what the
- * color means and the numbers behind it; selecting it opens the question in
- * the list below, which also has every value.
+ * color means and the numbers behind it in a Base UI tooltip anchored to the
+ * interval; selecting it opens the question in the list below, which also
+ * has every value.
  */
 export function LectureTimeline({
   items,
@@ -182,6 +165,13 @@ export function LectureTimeline({
   const height = axisY + HIT_HEIGHT / 2 + 4;
   const active = ordered.find((item) => item.id === activeId) ?? null;
 
+  // Keep the last interval's details while the tooltip fades out.
+  const [shownId, setShownId] = useState<string | null>(null);
+  if (activeId !== null && activeId !== shownId) {
+    setShownId(activeId);
+  }
+  const shown = ordered.find((item) => item.id === shownId) ?? null;
+
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const last = ordered.length - 1;
     const next =
@@ -207,118 +197,140 @@ export function LectureTimeline({
   }
 
   return (
-    <div
-      role="group"
-      aria-label="Questions along the lecture. Use the arrow keys to move between them."
-      className="flex flex-col gap-2"
-    >
-      <div className="relative mx-1.5" style={{ height }}>
-        {/* The axis and its ticks. */}
-        <span
-          aria-hidden
-          className="absolute inset-x-0 h-0.5 -translate-y-1/2 rounded-full bg-border"
-          style={{ top: axisY }}
-        />
-        {ticks.map((tick) => (
-          <span
-            key={tick}
-            aria-hidden
-            className="absolute h-2 w-px -translate-x-1/2 bg-muted-foreground/40"
-            style={{ left: `${x(tick)}%`, top: axisY + 3 }}
-          />
-        ))}
-
-        {ordered.map((item, index) => {
-          const band = accuracyBand(item.accuracy);
-          const fill = band ? ACCURACY_BANDS[band].fill : null;
-          const left = x(item.start);
-          const width = Math.max(x(item.end) - left, MIN_WIDTH);
-          const dimmed = active !== null && active.id !== item.id;
-          const label =
-            band === null
-              ? `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: no answers yet.`
-              : `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: ${formatPercent(item.accuracy)} correct of ${pluralize(item.answers, "answer")}, ${ACCURACY_BANDS[band].label.toLowerCase()}.`;
-          return (
-            <button
-              key={item.id}
-              ref={(element) => {
-                buttons.current[index] = element;
-              }}
-              type="button"
-              tabIndex={index === focusIndex ? 0 : -1}
-              aria-label={`${label}${item.active ? "" : " Hidden."} Open question.`}
-              data-selected={item.id === selectedId ? "" : undefined}
-              className={cn(
-                "group/item absolute z-10 -translate-y-1/2 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                dimmed && "opacity-35",
-                !item.active && !dimmed && "opacity-45",
-              )}
-              style={{
-                left: `${left}%`,
-                width: `${width}%`,
-                minWidth: MIN_WIDTH_PX,
-                top: laneY(lanes.get(item.id) ?? 0),
-                height: HIT_HEIGHT,
-              }}
-              onClick={() => openQuestion(item.id)}
-              onFocus={() => {
-                setFocusIndex(index);
-                setActiveId(item.id);
-              }}
-              onBlur={() => setActiveId(null)}
-              onMouseEnter={() => setActiveId(item.id)}
-              onMouseLeave={() => setActiveId(null)}
-              onKeyDown={(event) => onKeyDown(event, index)}
-            >
-              {/* The part of the lecture the question asks about. */}
+    <div className="flex flex-col gap-3">
+      <Tooltip.Root
+        open={active !== null}
+        triggerId={active ? triggerId(active.id) : null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setActiveId(null);
+          }
+        }}
+        disableHoverablePopup
+      >
+        <div
+          role="group"
+          aria-label="Questions along the lecture. Use the arrow keys to move between them."
+          className="flex flex-col gap-2"
+        >
+          <div className="relative mx-1.5" style={{ height }}>
+            {/* The axis and its ticks. */}
+            <span
+              aria-hidden
+              className="absolute inset-x-0 h-0.5 -translate-y-1/2 rounded-full bg-border"
+              style={{ top: axisY }}
+            />
+            {ticks.map((tick) => (
               <span
+                key={tick}
                 aria-hidden
-                className={cn(
-                  "absolute inset-x-px top-1/2 h-2 -translate-y-1/2 transition-[height] group-hover/item:h-3 group-focus-visible/item:h-3 group-data-selected/item:outline-2 group-data-selected/item:outline-offset-2 group-data-selected/item:outline-foreground",
-                  fill ??
-                    "border border-dashed border-muted-foreground/70 bg-background",
-                  active?.id === item.id && "h-3",
-                )}
+                className="absolute h-2 w-px -translate-x-1/2 bg-muted-foreground/40"
+                style={{ left: `${x(tick)}%`, top: axisY + 3 }}
               />
-            </button>
-          );
-        })}
+            ))}
 
-        {active && (
-          <ItemTooltip
-            item={active}
-            x={x((active.start + active.end) / 2)}
-            top={laneY(lanes.get(active.id) ?? 0) - HIT_HEIGHT / 2}
-          />
-        )}
-      </div>
+            {ordered.map((item, index) => {
+              const band = accuracyBand(item.accuracy);
+              const fill = band ? ACCURACY_BANDS[band].fill : null;
+              const left = x(item.start);
+              const width = Math.max(x(item.end) - left, MIN_WIDTH);
+              const isActive = active?.id === item.id;
+              const dimmed = active !== null && !isActive;
+              const label =
+                band === null
+                  ? `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: no answers yet.`
+                  : `${formatTimestamp(item.start)} to ${formatTimestamp(item.end)}, ${item.topic}: ${formatPercent(item.accuracy)} correct of ${pluralize(item.answers, "answer")}, ${ACCURACY_BANDS[band].label.toLowerCase()}.`;
+              return (
+                <Tooltip.Trigger
+                  key={item.id}
+                  id={triggerId(item.id)}
+                  ref={(element: HTMLButtonElement | null) => {
+                    buttons.current[index] = element;
+                  }}
+                  type="button"
+                  tabIndex={index === focusIndex ? 0 : -1}
+                  aria-label={`${label}${item.active ? "" : " Hidden."} Open question.`}
+                  data-selected={item.id === selectedId ? "" : undefined}
+                  className={cn(
+                    "group/item absolute z-10 -translate-y-1/2 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    dimmed && "opacity-35",
+                    !item.active && !dimmed && "opacity-45",
+                  )}
+                  style={{
+                    left: `${left}%`,
+                    width: `${width}%`,
+                    minWidth: MIN_WIDTH_PX,
+                    top: laneY(lanes.get(item.id) ?? 0),
+                    height: HIT_HEIGHT,
+                  }}
+                  onClick={() => openQuestion(item.id)}
+                  onFocus={() => {
+                    setFocusIndex(index);
+                    setActiveId(item.id);
+                  }}
+                  onBlur={() => setActiveId(null)}
+                  onMouseEnter={() => setActiveId(item.id)}
+                  onMouseLeave={() => setActiveId(null)}
+                  onKeyDown={(event) => onKeyDown(event, index)}
+                >
+                  {/* The part of the lecture the question asks about. */}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "absolute inset-x-px top-1/2 h-2 -translate-y-1/2 rounded-[2px] transition-[height] group-hover/item:h-3 group-focus-visible/item:h-3 group-data-selected/item:outline-2 group-data-selected/item:outline-offset-2 group-data-selected/item:outline-foreground",
+                      fill ??
+                        "border border-dashed border-muted-foreground/70 bg-background",
+                      isActive && "h-3",
+                    )}
+                  />
+                </Tooltip.Trigger>
+              );
+            })}
+          </div>
 
-      <div aria-hidden className="relative mx-1.5 h-4">
-        {[start, ...ticks, start + span].map((tick, index, all) => (
-          <span
-            key={`${tick}-${index}`}
-            className={cn(
-              "absolute top-0 text-xs text-muted-foreground tabular-nums",
-              index === 0
-                ? "left-0"
-                : index === all.length - 1
-                  ? "right-0"
-                  : "-translate-x-1/2",
-              index !== 0 &&
-                index !== all.length - 1 &&
-                ((all.length > 5 && index % 2 === 1) || x(tick) > 85) &&
-                "max-sm:hidden",
-            )}
-            style={
-              index === 0 || index === all.length - 1
-                ? undefined
-                : { left: `${x(tick)}%` }
-            }
+          <div aria-hidden className="relative mx-1.5 h-4">
+            {[start, ...ticks, start + span].map((tick, index, all) => (
+              <span
+                key={`${tick}-${index}`}
+                className={cn(
+                  "absolute top-0 text-xs text-muted-foreground tabular-nums",
+                  index === 0
+                    ? "left-0"
+                    : index === all.length - 1
+                      ? "right-0"
+                      : "-translate-x-1/2",
+                  index !== 0 &&
+                    index !== all.length - 1 &&
+                    ((all.length > 5 && index % 2 === 1) || x(tick) > 85) &&
+                    "max-sm:hidden",
+                )}
+                style={
+                  index === 0 || index === all.length - 1
+                    ? undefined
+                    : { left: `${x(tick)}%` }
+                }
+              >
+                {formatTimestamp(tick)}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <Tooltip.Portal>
+          <Tooltip.Positioner
+            side="top"
+            sideOffset={8}
+            collisionPadding={12}
+            className="isolate z-50"
           >
-            {formatTimestamp(tick)}
-          </span>
-        ))}
-      </div>
+            <Tooltip.Popup className="w-72 max-w-[85vw] origin-(--transform-origin) rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg transition-[opacity,transform] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none">
+              {shown && <ItemDetails item={shown} />}
+            </Tooltip.Popup>
+          </Tooltip.Positioner>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+
+      <AccuracyLegend />
     </div>
   );
 }
