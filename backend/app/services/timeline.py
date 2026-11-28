@@ -119,7 +119,7 @@ class TimedText(Protocol):
 
 
 class SlotCandidate(Protocol):
-    """A proposed break slot, such as the AI's ``BreakSlotDraft``."""
+    """A proposed break slot, such as the AI's `BreakSlotDraft`."""
 
     @property
     def timestamp_sec(self) -> float: ...
@@ -134,8 +134,8 @@ class SlotCandidate(Protocol):
 @dataclass(frozen=True, slots=True)
 class PauseBoundary:
     """A moment where a pause interrupts nothing: right after a sentence or
-    segment ends, or at the start of a silence. ``section`` marks the one
-    right before a section starts (``label`` is the section's title)."""
+    segment ends, or at the start of a silence. `section` marks the one
+    right before a section starts (`label` is the section's title)."""
 
     time_sec: float
     kind: BoundaryKind
@@ -162,8 +162,8 @@ def trim_dead_air(
     A leading silence that starts within the first 30 s and lasts at least
     2 minutes moves the start to its end; a trailing silence that ends within
     60 s of the end and lasts at least 2 minutes moves the end to its start.
-    TUM Live's cut (``startOffset``/``endOffset``) narrows the range further.
-    The result is empty (``end == start``) when nothing is left.
+    TUM Live's cut (`startOffset`/`endOffset`) narrows the range further.
+    The result is empty (`end == start`) when nothing is left.
     """
     duration = max(0.0, float(duration_sec))
     ordered = sorted(silences, key=lambda silence: silence.start)
@@ -213,13 +213,13 @@ def plan_chunks(
 ) -> list[Chunk]:
     """The chunks still to process, in order (mission 3.4.2).
 
-    Chunk 1 covers the first ``first_chunk_sec`` seconds of speech, later
-    chunks ``chunk_sec`` each. A remainder that fits within ``max_chunk_sec``
+    Chunk 1 covers the first `first_chunk_sec` seconds of speech, later
+    chunks `chunk_sec` each. A remainder that fits within `max_chunk_sec`
     becomes the last chunk instead of leaving a short tail, so chunks are
     1500-1800 s long by default (only a lecture shorter than that, or the tail
-    after a full chunk, is shorter). Everything before ``processed_until_sec``
+    after a full chunk, is shorter). Everything before `processed_until_sec`
     (always the end of a finished chunk) is skipped; chunk 1 counts as done
-    once ``processed_until_sec`` lies beyond the start of speech.
+    once `processed_until_sec` lies beyond the start of speech.
     """
     chunks: list[Chunk] = []
     is_first = processed_until_sec <= bounds.start_sec
@@ -254,7 +254,7 @@ def question_budget(chunk_duration_sec: float) -> tuple[int, int]:
 def clip_silences(
     silences: Iterable[Silence], start_sec: float, end_sec: float
 ) -> list[Silence]:
-    """The silences overlapping ``[start_sec, end_sec]``, cut to that range."""
+    """The silences overlapping `[start_sec, end_sec]`, cut to that range."""
     clipped = [
         Silence(start=max(silence.start, start_sec), end=min(silence.end, end_sec))
         for silence in silences
@@ -276,16 +276,16 @@ def pause_boundaries(
     sections: Iterable[Section] = (),
     continues_after_end: bool = False,
 ) -> list[PauseBoundary]:
-    """Every moment in ``(start_sec, end_sec]`` where a pause cuts nothing off,
-    sorted by time: just after each transcript segment (a ``sentence`` when it
+    """Every moment in `(start_sec, end_sec]` where a pause cuts nothing off,
+    sorted by time: just after each transcript segment (a `sentence` when it
     ends with sentence punctuation) and at the start of each silence. For each
-    of ``sections``, the boundary closest to its start becomes a ``section``
+    of `sections`, the boundary closest to its start becomes a `section`
     boundary; a section with no boundary near its start adds none, so a
     section never makes a pause cut into a sentence.
 
-    ``continues_after_end``: the segments were transcribed from audio cut at
-    ``end_sec`` and the lecture goes on, so the last segment ending within
-    ``CHUNK_CUT_MARGIN_SEC`` of the cut may be a sentence cut in half (the
+    `continues_after_end`: the segments were transcribed from audio cut at
+    `end_sec` and the lecture goes on, so the last segment ending within
+    `CHUNK_CUT_MARGIN_SEC` of the cut may be a sentence cut in half (the
     transcriber still punctuates it) and is no boundary."""
     ordered = sorted(
         (segment for segment in segments if segment.text.strip()),
@@ -325,8 +325,8 @@ def pause_boundaries(
 
 
 def _mark_section(boundaries: list[PauseBoundary], section: Section) -> None:
-    """Turn the boundary closest to ``section``'s start (sentence ends before
-    other segment ends) into its ``section`` boundary."""
+    """Turn the boundary closest to `section`'s start (sentence ends before
+    other segment ends) into its `section` boundary."""
     best: int | None = None
     best_score = math.inf
     for index, boundary in enumerate(boundaries):
@@ -354,7 +354,7 @@ def snap_to_boundary(
     *,
     max_shift_sec: float = SNAP_MAX_SHIFT_SEC,
 ) -> PauseBoundary | None:
-    """The best boundary within ``max_shift_sec``: section starts beat
+    """The best boundary within `max_shift_sec`: section starts beat
     sentence ends, which beat silences, which beat other segment ends; nearer
     beats farther within a kind."""
     best: PauseBoundary | None = None
@@ -392,7 +392,7 @@ def finalize_break_slots(
 
     Every slot is moved onto a pause boundary (never mid-sentence), slots
     outside the chunk or right after the start of speech are dropped, slots
-    closer than ``MIN_SLOT_GAP_SEC`` collapse into the better one, and the last
+    closer than `MIN_SLOT_GAP_SEC` collapse into the better one, and the last
     chunk gets a slot after its final sentence so the end of the lecture can
     be quizzed too.
     """
@@ -446,7 +446,7 @@ def fallback_break_slots(
 ) -> list[ProposedSlot]:
     """Deterministic slot proposals: one before every section start, and a
     grid of roughly every 5 minutes of speech, each placed on the best nearby
-    pause boundary. ``finalize_break_slots`` thins out ones that are too close,
+    pause boundary. `finalize_break_slots` thins out ones that are too close,
     keeping section starts."""
     proposals = [
         ProposedSlot(
@@ -479,7 +479,7 @@ def fallback_break_slots(
 
 
 def format_timestamp(seconds: float) -> str:
-    """``M:SS`` or ``H:MM:SS``, as the TUM Live player shows times."""
+    """`M:SS` or `H:MM:SS`, as the TUM Live player shows times."""
     total = max(0, int(seconds))
     hours, rest = divmod(total, 3600)
     minutes, secs = divmod(rest, 60)

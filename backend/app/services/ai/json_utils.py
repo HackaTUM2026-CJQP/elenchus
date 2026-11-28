@@ -27,7 +27,7 @@ def strip_fences(text: str) -> list[str]:
 
 
 def extract_json_object(text: str) -> dict[str, Any]:
-    """The first JSON object in ``text`` (inside a code fence or not)."""
+    """The first JSON object in `text` (inside a code fence or not)."""
     if not text or not text.strip():
         raise JsonExtractionError("the answer was empty")
     decoder = json.JSONDecoder()

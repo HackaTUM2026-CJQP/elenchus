@@ -69,7 +69,7 @@ def ingest_body(**extra: Any) -> dict[str, Any]:
 
 class RecordingMediaSource(MockMediaSource):
     """The mock media source, recording the playlist each call was given.
-    ``hold_first_audio`` makes the first audio extraction wait for ``release``."""
+    `hold_first_audio` makes the first audio extraction wait for `release`."""
 
     def __init__(
         self, *, hold_first_audio: bool = False, fail_for: str | None = None

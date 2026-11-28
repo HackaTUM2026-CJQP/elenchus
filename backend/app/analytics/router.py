@@ -2,8 +2,8 @@
 
 Accuracy is correct / answered: skipped attempts count as skipped, not as
 wrong. A question needs attention when it is active, has at least
-``MIN_ANSWERED_FOR_ATTENTION`` answered attempts and an accuracy below
-``ATTENTION_ACCURACY``.
+`MIN_ANSWERED_FOR_ATTENTION` answered attempts and an accuracy below
+`ATTENTION_ACCURACY`.
 """
 
 from dataclasses import dataclass
@@ -63,7 +63,7 @@ def submit_attempt(
     question_id: UUID, body: AttemptCreate, db: DbConn
 ) -> AttemptRecorded:
     """Count a student's first attempt at a question, anonymously."""
-    # Later attempts of the same install are ignored. ``is_correct`` records the
+    # Later attempts of the same install are ignored. `is_correct` records the
     # answer key at the time of the attempt; the statistics compare the selected
     # option with the current key instead, so a corrected answer key re-scores
     # earlier attempts and accuracy always agrees with the option histogram.
@@ -165,7 +165,7 @@ def question_stats(
     conn: Connection[DictRow], lecture_id: UUID
 ) -> dict[UUID, QuestionStats]:
     """Statistics of every question of a lecture, keyed by question ID (the
-    question list of the ``questions`` feature shows them)."""
+    question list of the `questions` feature shows them)."""
     return {
         row["id"]: _Counts(row).stats()
         for row in conn.execute(_STATS_SQL, (lecture_id,)).fetchall()

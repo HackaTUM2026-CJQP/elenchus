@@ -1,22 +1,22 @@
 """SQLAlchemy models: the single source of truth for the Postgres schema.
 
-Alembic autogenerates migrations from ``Base.metadata`` (see
-``migrations/env.py``). At runtime the API and the ingestion pipeline don't use
-the ORM: they run hand-written SQL through psycopg (``app/db.py``). Everything
+Alembic autogenerates migrations from `Base.metadata` (see
+`migrations/env.py`). At runtime the API and the ingestion pipeline don't use
+the ORM: they run hand-written SQL through psycopg (`app/db.py`). Everything
 the data relies on is therefore enforced by Postgres itself:
 
-- Defaults are server defaults: ``gen_random_uuid()`` for UUID keys, ``now()``
+- Defaults are server defaults: `gen_random_uuid()` for UUID keys, `now()`
   for timestamps, and literal values for statuses, flags and counters, so an
-  ``INSERT`` may leave those columns out.
-- ``updated_at`` is maintained by the trigger function ``set_updated_at()``,
-  which runs before every ``UPDATE`` that changes a row of ``lectures`` or
-  ``questions``. SQL updates don't need to set it.
-- Enum-like columns are ``VARCHAR`` with a ``CHECK`` constraint instead of a
-  Postgres ``ENUM`` type (a new value is a one-line migration); numeric ranges
+  `INSERT` may leave those columns out.
+- `updated_at` is maintained by the trigger function `set_updated_at()`,
+  which runs before every `UPDATE` that changes a row of `lectures` or
+  `questions`. SQL updates don't need to set it.
+- Enum-like columns are `VARCHAR` with a `CHECK` constraint instead of a
+  Postgres `ENUM` type (a new value is a one-line migration); numeric ranges
   and the four answer options are checked as well.
-- Child rows go away with their parent through ``ON DELETE CASCADE``.
+- Child rows go away with their parent through `ON DELETE CASCADE`.
 
-Constraint and index names follow ``NAMING_CONVENTION``, so later migrations can
+Constraint and index names follow `NAMING_CONVENTION`, so later migrations can
 refer to them by predictable names.
 """
 
@@ -71,7 +71,7 @@ def _one_of(column_name: str, values: tuple[str, ...]) -> sa.CheckConstraint:
 
 
 def _option_index(column_name: str) -> sa.CheckConstraint:
-    """``column_name`` points at one of the four options (NULL passes)."""
+    """`column_name` points at one of the four options (NULL passes)."""
     return sa.CheckConstraint(
         sa.column(column_name).between(0, OPTION_COUNT - 1),
         name=f"{column_name}_range",
@@ -79,9 +79,9 @@ def _option_index(column_name: str) -> sa.CheckConstraint:
 
 
 def _four_options() -> sa.CheckConstraint:
-    """``options_json`` is a JSON array of exactly four items.
+    """`options_json` is a JSON array of exactly four items.
 
-    The CASE makes sure ``jsonb_array_length`` only sees arrays (it raises on
+    The CASE makes sure `jsonb_array_length` only sees arrays (it raises on
     scalars and objects).
     """
     return sa.CheckConstraint(
@@ -304,7 +304,7 @@ class QuestionRephrase(Base):
 
 class AnonymousAttempt(Base):
     """A student's first answer to a question, without anything that identifies
-    them. ``dedup_key`` is a per-install, per-question hash, so one install
+    them. `dedup_key` is a per-install, per-question hash, so one install
     counts once per question and its attempts can't be linked across questions.
     """
 

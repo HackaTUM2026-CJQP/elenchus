@@ -1,18 +1,18 @@
 """Write a lecture from the database as a demo data file:
-``uv run python -m scripts.export_demo 76593``.
+`uv run python -m scripts.export_demo 76593`.
 
 This turns real pipeline output into seedable demo data: remove the demo
-lecture (``python -m scripts.seed_demo --remove --only <id>``), import the
-recording (``POST /api/lectures/ingest``), wait until it is ``completed``, then
-export it over ``scripts/demo_data/lecture_<id>.json``.
-``python -m scripts.seed_demo --force`` then seeds it like any other demo file
-(``--force`` replaces the live import with the demo rows). Anonymous attempts
-are only exported with ``--with-attempts``.
+lecture (`python -m scripts.seed_demo --remove --only <id>`), import the
+recording (`POST /api/lectures/ingest`), wait until it is `completed`, then
+export it over `scripts/demo_data/lecture_<id>.json`.
+`python -m scripts.seed_demo --force` then seeds it like any other demo file
+(`--force` replaces the live import with the demo rows). Anonymous attempts
+are only exported with `--with-attempts`.
 
-``--keep-demo-attempts`` carries the demo state of the file being replaced
+`--keep-demo-attempts` carries the demo state of the file being replaced
 over to the fresh pipeline questions: each AI question of the old file is
 matched to the exported AI question closest in answer time (at most
-``MAX_CARRY_DISTANCE_SEC`` apart, each used once) and hands over its anonymous
+`MAX_CARRY_DISTANCE_SEC` apart, each used once) and hands over its anonymous
 attempts (answers remapped so right stays right and wrong stays wrong), its
 verified/mandatory/active flags; the old file's lecturer-written questions are
 kept as they are. The notice then says which parts are real and which are demo.
@@ -58,10 +58,10 @@ def export_lecture(
     with_attempts: bool = False,
     data_dir: Path = DATA_DIR,
 ) -> dict[str, Any]:
-    """The lecture as a demo document (validated). Raises ``ExportError``.
+    """The lecture as a demo document (validated). Raises `ExportError`.
 
     A seeded demo lecture keeps the question keys, origin and notice of its
-    file in ``data_dir``."""
+    file in `data_dir`."""
     with conn.cursor(row_factory=dict_row) as cur:
         lecture = cur.execute(
             """
@@ -257,8 +257,8 @@ def _attempt(row: dict[str, Any]) -> dict[str, Any]:
 def carry_over_demo_state(
     document: dict[str, Any], previous: DemoLectureFile
 ) -> dict[str, int]:
-    """Move the demo attempts and lecturer flags of ``previous`` onto the
-    questions of ``document`` (see the module docstring). Returns counts."""
+    """Move the demo attempts and lecturer flags of `previous` onto the
+    questions of `document` (see the module docstring). Returns counts."""
     fresh = [q for q in document["questions"] if q["source"] == "ai"]
     old_ai = [q for q in previous.questions if q.source == "ai"]
     pairs = sorted(

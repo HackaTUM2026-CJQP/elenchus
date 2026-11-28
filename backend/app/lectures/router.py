@@ -1,7 +1,7 @@
 """Importing lectures, listing them, quiz data and slide PDFs.
 
 Ingestion itself (TUM Live, media, transcription, AI) is the background
-pipeline in ``app.services.ingestion``; this router registers lectures with it
+pipeline in `app.services.ingestion`; this router registers lectures with it
 and reads what it stored.
 """
 
@@ -192,7 +192,7 @@ def upload_slides_pdf(
 
 
 def extract_pdf_text(data: bytes) -> tuple[int, str]:
-    """(page count, text with a ``## Slide <n>`` heading per page)."""
+    """(page count, text with a `## Slide <n>` heading per page)."""
     if b"%PDF-" not in data[:1024]:
         raise BadRequestError("The file is not a PDF.")
     try:

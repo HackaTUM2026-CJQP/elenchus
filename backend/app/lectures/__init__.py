@@ -1,1 +1,1 @@
-"""Importing lectures, listing them, quiz data and slide PDFs (``lectures``)."""
+"""Importing lectures, listing them, quiz data and slide PDFs (`lectures`)."""

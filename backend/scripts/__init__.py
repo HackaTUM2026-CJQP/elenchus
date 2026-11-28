@@ -1,1 +1,1 @@
-"""Command-line scripts, run from ``backend/`` as ``uv run python -m scripts.<name>``."""
+"""Command-line scripts, run from `backend/` as `uv run python -m scripts.<name>`."""

@@ -1,7 +1,7 @@
 """The "Explain what just happened" chat: the AI's account of the last
 minutes before the student paused, with follow-up questions.
 
-The endpoint calls the AI, so it takes no request-scoped ``DbConn``: it
+The endpoint calls the AI, so it takes no request-scoped `DbConn`: it
 holds a pool connection only while it loads the lecture context.
 """
 
@@ -36,7 +36,7 @@ MAX_FRAME_BYTES = 4 * 1024 * 1024
     responses=error_responses(400, 404, 409, 413, 502),
 )
 def explain_lecture(tum_stream_id: StreamId, body: ExplainRequest) -> ExplainOut:
-    """Explain the last ~3 minutes before ``current_time_sec``, or answer a
+    """Explain the last ~3 minutes before `current_time_sec`, or answer a
     follow-up question about them."""
     # The first explanation is in the lecture's language, follow-ups in the
     # language of the student's last message.
@@ -78,7 +78,7 @@ def explain_lecture(tum_stream_id: StreamId, body: ExplainRequest) -> ExplainOut
 
 
 def decode_frame(value: str) -> FrameImage:
-    """A JPEG or PNG from base64, with or without a ``data:`` prefix."""
+    """A JPEG or PNG from base64, with or without a `data:` prefix."""
     text = value.strip()
     if text.startswith("data:"):
         header, _, text = text.partition(",")

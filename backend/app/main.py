@@ -1,4 +1,4 @@
-"""The FastAPI application: the feature routers (``app/<tag>/router.py``),
+"""The FastAPI application: the feature routers (`app/<tag>/router.py`),
 CORS, error mapping and the lifespan (connection pool, background ingestion)."""
 
 import logging
@@ -29,8 +29,8 @@ EXTENSION_ORIGIN_REGEX = r"^(chrome-extension|moz-extension)://[A-Za-z0-9-]+$"
 
 
 def generate_unique_openapi_id(route: APIRoute) -> str:
-    """``<first tag>.<function name in camelCase>``, such as
-    ``lectures.getQuizData``: the operation IDs the Hey API clients use."""
+    """`<first tag>.<function name in camelCase>`, such as
+    `lectures.getQuizData`: the operation IDs the Hey API clients use."""
     first, *rest = route.name.split("_")
     name = first.lower() + "".join(part.title() for part in rest)
     if not route.tags:

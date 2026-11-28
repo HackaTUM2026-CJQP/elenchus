@@ -1,11 +1,11 @@
 """Alembic environment.
 
-The database URL is ``app.config.settings.database_url`` (``DATABASE_URL`` or
-``backend/.env``), the autogenerate target is ``app.models.Base.metadata``, and
+The database URL is `app.config.settings.database_url` (`DATABASE_URL` or
+`backend/.env`), the autogenerate target is `app.models.Base.metadata`, and
 every migration runs in its own transaction.
 
 Programmatic callers (for example a test fixture) can pass an open SQLAlchemy
-connection as ``config.attributes["connection"]`` to run on it instead.
+connection as `config.attributes["connection"]` to run on it instead.
 """
 
 import logging
@@ -35,11 +35,11 @@ CONNECT_TIMEOUT_SEC = 10
 
 
 def database_url() -> URL:
-    """``settings.database_url`` with the psycopg 3 driver spelled out.
+    """`settings.database_url` with the psycopg 3 driver spelled out.
 
-    psycopg itself (``app/db.py``) takes the plain ``postgresql://`` URL, and
+    psycopg itself (`app/db.py`) takes the plain `postgresql://` URL, and
     SQLAlchemy 2.1 maps it to psycopg 3 as well; naming the driver keeps that
-    independent of SQLAlchemy's default and also accepts ``postgres://``.
+    independent of SQLAlchemy's default and also accepts `postgres://`.
     """
     url = make_url(settings.database_url)
     if url.drivername in ("postgres", "postgresql"):
@@ -70,7 +70,7 @@ def configure_options() -> dict[str, Any]:
 
 
 def run_migrations_offline() -> None:
-    """Emit the migrations as SQL (``alembic upgrade head --sql``)."""
+    """Emit the migrations as SQL (`alembic upgrade head --sql`)."""
     context.configure(
         url=database_url(),
         literal_binds=True,

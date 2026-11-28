@@ -1,7 +1,7 @@
 """Question pool management, cached rephrasings and weak-spot practice.
 
 Rephrasing and weak-spot practice call the AI, so those endpoints take no
-request-scoped ``DbConn``: they hold a pool connection only around their SQL.
+request-scoped `DbConn`: they hold a pool connection only around their SQL.
 """
 
 from typing import Annotated, Any, LiteralString
@@ -144,7 +144,7 @@ def create_lecture_question(
 @router.patch("/questions/{question_id}", responses=error_responses(400, 404))
 def update_question(question_id: UUID, body: QuestionUpdate, db: DbConn) -> QuestionOut:
     """Edit, verify, pin, enable or disable a question."""
-    # Only the fields sent change. Editing an AI question keeps ``source``.
+    # Only the fields sent change. Editing an AI question keeps `source`.
     changes = body.model_dump(exclude_unset=True)
     with db.transaction():
         current = db.execute(
@@ -208,9 +208,9 @@ def rephrase_question(
     question_id: UUID, body: Annotated[RephraseRequest | None, Body()] = None
 ) -> RephraseOut:
     """A rephrased variant of the question (same concept, fresh wording and
-    distractors), cached unless ``force_new``."""
+    distractors), cached unless `force_new`."""
     # The newest cached rephrasing, or a newly generated one when there is none
-    # or ``force_new`` is set. Concurrent requests for one question share one
+    # or `force_new` is set. Concurrent requests for one question share one
     # generation.
     force_new = body.force_new if body is not None else False
     with _rephrase_locks.hold(question_id):
@@ -373,11 +373,11 @@ def generate_weak_spot_questions(
     )
 
 
-# Question rows (the ``lectures`` feature's quiz data uses them too)
+# Question rows (the `lectures` feature's quiz data uses them too)
 
 
 def question_query(clauses: LiteralString) -> sql.Composed:
-    """The question SELECT followed by static ``clauses`` (with %s parameters)."""
+    """The question SELECT followed by static `clauses` (with %s parameters)."""
     return sql.SQL("{} {}").format(_QUESTION_SELECT, sql.SQL(clauses))
 
 

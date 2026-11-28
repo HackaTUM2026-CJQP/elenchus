@@ -21,7 +21,7 @@ Window = tuple[float, float]
 
 
 def load_lecture(conn: Connection[DictRow], tum_stream_id: int) -> dict[str, Any]:
-    """The lecture with its course name, or ``NotFoundError``."""
+    """The lecture with its course name, or `NotFoundError`."""
     row = conn.execute(
         """
         SELECT l.id, l.tum_stream_id, l.title, l.lecture_url, l.status,
@@ -61,7 +61,7 @@ def merge_windows(windows: Iterable[Window]) -> list[Window]:
 def load_segments(
     conn: Connection[DictRow], lecture_id: Any, windows: Sequence[Window]
 ) -> list[TranscriptSegment]:
-    """Transcript segments overlapping any of ``windows``, in order."""
+    """Transcript segments overlapping any of `windows`, in order."""
     segments: dict[int, TranscriptSegment] = {}
     for start, end in merge_windows(windows):
         rows = conn.execute(
@@ -84,7 +84,7 @@ def load_segments(
 def load_slides(
     conn: Connection[DictRow], lecture_id: Any, windows: Sequence[Window]
 ) -> list[SlideNote]:
-    """Slide notes shown during ``windows``: those captured inside each window
+    """Slide notes shown during `windows`: those captured inside each window
     plus the one already on screen when it starts."""
     slides: dict[int, SlideNote] = {}
     for start, end in merge_windows(windows):

@@ -1,4 +1,4 @@
-"""Errors the services raise; ``app.main`` maps them to ``{"detail": ...}``.
+"""Errors the services raise; `app.main` maps them to `{"detail": ...}`.
 
 Their messages are shown to users (dashboard, extension), so they must be
 clear and must never contain secrets or signed URLs.

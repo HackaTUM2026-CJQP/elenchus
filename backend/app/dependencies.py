@@ -1,7 +1,7 @@
-"""Helpers shared by the feature routers (``app/<tag>/router.py``).
+"""Helpers shared by the feature routers (`app/<tag>/router.py`).
 
-Every route's function name becomes its operation ID (``<tag>.<camelCase>``,
-see ``app.main.generate_unique_openapi_id``), which the generated Hey API
+Every route's function name becomes its operation ID (`<tag>.<camelCase>`,
+see `app.main.generate_unique_openapi_id`), which the generated Hey API
 clients use, so renaming one is an API change.
 """
 
@@ -29,7 +29,7 @@ _ERROR_DESCRIPTIONS = {
 
 
 def error_responses(*codes: int) -> dict[int | str, dict[str, Any]]:
-    """OpenAPI entries for the ``{"detail": ...}`` errors a route can return."""
+    """OpenAPI entries for the `{"detail": ...}` errors a route can return."""
     return {
         code: {"model": ErrorOut, "description": _ERROR_DESCRIPTIONS[code]}
         for code in codes
