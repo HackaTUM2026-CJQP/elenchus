@@ -260,7 +260,7 @@ class ArrangedOptions(NamedTuple):
 
 
 def arrange_options(
-    questions: Sequence[_QuestionFields],
+    questions: Sequence[QuestionDraft | RephrasedQuestion],
     *,
     avoid_index: int | None = None,
     rng: random.Random | None = None,
