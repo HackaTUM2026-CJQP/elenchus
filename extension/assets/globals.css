@@ -36,6 +36,7 @@
   --color-wrong: var(--wrong);
   --color-wrong-ink: var(--wrong-ink);
   --color-wrong-surface: var(--wrong-surface);
+  --color-wrong-foreground: var(--wrong-foreground);
   --color-mixed: var(--mixed);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -89,6 +90,8 @@
   /* 4.7:1 on white and on the orange tint. */
   --wrong-ink: #c4501a;
   --wrong-surface: #fdf4ee;
+  /* Navy text on a TUM orange fill: 5.6:1 (white would be 3.1:1). */
+  --wrong-foreground: #061a33;
   --mixed: #9db8d9;
 }
 
