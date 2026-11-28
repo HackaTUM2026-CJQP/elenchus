@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 
 import "./globals.css";
 
+import { SiteHeader } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 
 import { cn } from "@/lib/utils";
 
@@ -12,6 +15,15 @@ const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
 });
+
+export const metadata: Metadata = {
+  title: {
+    default: "Lecturer Dashboard · TUM Live Active Recall",
+    template: "%s · TUM Live Active Recall",
+  },
+  description:
+    "Inspect, verify and curate the active-recall questions of your TUM Live lectures and see anonymous student analytics.",
+};
 
 export default function RootLayout({
   children,
@@ -29,8 +41,14 @@ export default function RootLayout({
         inter.variable,
       )}
     >
-      <body>
-        <ThemeProvider>{children}</ThemeProvider>
+      <body className="min-h-svh">
+        <ThemeProvider>
+          <SiteHeader />
+          <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+            {children}
+          </main>
+          <Toaster richColors closeButton />
+        </ThemeProvider>
       </body>
     </html>
   );
