@@ -44,6 +44,7 @@ import {
   markSummaryShown,
   recordAnswer,
   recordQuestionFeedback,
+  resetQuizProgress,
   startQuizBlock,
   storeRephrase,
   watchLectureSession,
@@ -110,6 +111,9 @@ export class LectureController implements ContentActions {
   private summaryPausedVideos: HTMLVideoElement[] = [];
   private preciseTimer: ReturnType<typeof setTimeout> | null = null;
   private seekCount = 0;
+  /** Grows with every "Start quizzes over", so saves that started before
+   * one don't write old progress into the fresh session. */
+  private resetCount = 0;
 
   constructor(
     private readonly ref: RecordingRef,
@@ -366,7 +370,10 @@ export class LectureController implements ContentActions {
       return;
     }
     this.settings = settings;
-    this.store.set({ shareAnonymousStats: settings.shareAnonymousStats });
+    this.store.set({
+      shareAnonymousStats: settings.shareAnonymousStats,
+      quizzesEnabled: this.enabled,
+    });
     if (!this.enabled) {
       // Turned off for this lecture: the open quiz goes away, the video
       // stays paused until the student plays it.
@@ -382,6 +389,11 @@ export class LectureController implements ContentActions {
   private applySession(session: LectureSession): void {
     if (this.disposed) {
       return;
+    }
+    // Blocks are only ever added, so losing them means the quizzes were
+    // started over, here, from the popup or in another tab.
+    if (this.session.blocks.length > 0 && session.blocks.length === 0) {
+      this.forgetClosedQuizzes();
     }
     this.session = session;
     this.store.set({ session });
@@ -866,8 +878,13 @@ export class LectureController implements ContentActions {
     blockId: string,
     questionIds: readonly string[],
   ): Promise<void> {
+    // One write per question: the quizzes may start over in between.
+    const resets = this.resetCount;
     try {
       for (const questionId of questionIds) {
+        if (resets !== this.resetCount) {
+          return;
+        }
         const { session, isFirstAnswer } = await recordAnswer(
           this.ref.tumStreamId,
           {
@@ -931,6 +948,53 @@ export class LectureController implements ContentActions {
 
   seekToRecording(recordingSec: number): void {
     this.player.seek(recordingSec - this.startOffsetSec);
+  }
+
+  // ---------------------------------------------------------------------
+  // Starting the quizzes over
+
+  /**
+   * "Start quizzes over" in the lecture summary and the popup: forgets this
+   * lecture's quiz progress, so every quiz pauses the video again when the
+   * student watches past it. The popup asks this page instead of writing
+   * itself, so the reset queues behind this page's pending writes; a skipped
+   * quiz still being saved stops at the reset (see {@link saveSkips}).
+   * Rejects when the progress could not be deleted.
+   */
+  async resetProgress(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    this.forgetClosedQuizzes();
+    this.applySession(await resetQuizProgress(this.ref.tumStreamId));
+  }
+
+  /** The open quiz goes away (the video stays where it is, paused), the
+   * quizzes closed on this page may pause the video again and saves that
+   * started before stop. */
+  private forgetClosedQuizzes(): void {
+    this.resetCount += 1;
+    if (this.store.get().quiz) {
+      this.closeQuiz({ resume: false });
+    }
+    this.closedBlocks.clear();
+  }
+
+  /** "Watch from the start" after starting the quizzes over: closes the
+   * summary and plays the recording from the beginning. */
+  watchFromStart(): void {
+    this.summaryPausedVideos = [];
+    this.store.set((state) => ({
+      summaryOpen: false,
+      focusKey: state.focusKey + 1,
+    }));
+    this.player.seek(0);
+    // Not `player.play()`: it leaves ended videos alone, and at the end of
+    // the recording they all have ended.
+    for (const video of this.player.allVideos()) {
+      video.play().catch(() => undefined);
+    }
+    this.player.player?.container.focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------------------

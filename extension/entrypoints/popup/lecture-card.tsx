@@ -13,6 +13,7 @@ import {
   WifiOff,
 } from "lucide-react";
 
+import { StartOverPanel } from "@/components/start-over-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -115,6 +116,7 @@ export function LectureCard({
           tabId={tab.tabId}
           lecture={tab.lecture}
           settings={settings}
+          onRefresh={onRefresh}
         />
       );
   }
@@ -221,12 +223,15 @@ function LectureStatusCard({
   tabId,
   lecture,
   settings,
+  onRefresh,
 }: {
   tabId: number;
   lecture: LectureStatusSnapshot;
   settings: Settings | null;
+  onRefresh: () => void;
 }) {
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [startedOver, setStartedOver] = useState(false);
   const quizzesEnabled = settings
     ? isQuizEnabledForLecture(settings, lecture.tumStreamId)
     : true;
@@ -240,6 +245,10 @@ function LectureStatusCard({
   // the status line says so once and the card stays quiet.
   const nothingToShow =
     (lecture.phase === "no_questions" || courseNotEnabled) && score.asked === 0;
+  const hasProgress = score.asked > 0 || lecture.finishedBlocks > 0;
+  // Without the lecturer's consent no quiz comes back: starting over would
+  // only delete the answers.
+  const canStartOver = hasProgress && !courseNotEnabled;
 
   async function openSummary() {
     setSummaryError(null);
@@ -253,6 +262,25 @@ function LectureStatusCard({
         ? "The summary is available once the lecture has loaded."
         : "The page did not respond. Reload the tab and try again.",
     );
+  }
+
+  // The page forgets the progress itself, so an answer it is still saving
+  // can't bring the old progress back.
+  async function startOver() {
+    const result = await sendTabMessage(tabId, {
+      type: "resetQuizProgress",
+      tumStreamId: lecture.tumStreamId,
+    });
+    if (!result.ok) {
+      throw new Error(
+        "Your answers could not be deleted. Reload the tab and try again.",
+      );
+    }
+    if (!result.data.reset) {
+      throw new Error("This tab shows another lecture now.");
+    }
+    setStartedOver(true);
+    onRefresh();
   }
 
   return (
@@ -323,6 +351,15 @@ function LectureStatusCard({
           </Button>
           {summaryError ? (
             <p className="text-xs text-destructive">{summaryError}</p>
+          ) : null}
+          {canStartOver ? <StartOverPanel onConfirm={startOver} /> : null}
+          {/* Until the student answers again. */}
+          {startedOver && !hasProgress ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {quizzesEnabled
+                ? "The quizzes start over. Each one pauses the video again when you watch past it."
+                : "Your answers are deleted. Turn quizzes on for this lecture to be asked again."}
+            </p>
           ) : null}
         </CardFooter>
       )}

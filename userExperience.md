@@ -37,6 +37,7 @@ Clicking the extension icon opens the toolbar popup:
 - Intervals are targets: each quiz snaps to the next natural topic/speech pause so sentences and explanations are never cut off.
 - Preferences are remembered across all lectures; the On/Off switch can also be toggled for just the current lecture.
 - The popup also shows the live accuracy score on the current lecture (e.g. **78% correct**) and an **Open Lecture Summary** button.
+- Once the student has taken a quiz on the lecture, the popup offers **Start quizzes over**: after a confirmation it deletes the lecture's answers from the browser, so every quiz pauses the video again.
 
 ### 4. Watch (and optional "Explain what just happened" on manual pause)
 
@@ -75,6 +76,7 @@ When the recording finishes (or anytime via **Open Lecture Summary** in the popu
 - **Export:** two 1-click download options (filterable by *All asked questions* vs. *Mistakes & skipped only*):
   - **Export Anki Deck (.tsv)** (Front: question + choices; Back: answer + explanation + clickable timestamped TUM Live link)
   - **Export Table (.csv)** (all columns separated)
+- **Start quizzes over** (at the bottom, after a confirmation): deletes the lecture's answers, retries and rephrased questions from the browser so every quiz pauses the video again, then offers **Watch from the start**. Question feedback (thumbs) stays, and the lecturer's anonymous stats keep only the first answer, so answering again doesn't count twice. It isn't offered while the course's lecturer hasn't enabled quizzes, since no quiz would come back.
 - **Close** returns to the page.
 
 ## Edge cases
@@ -82,7 +84,7 @@ When the recording finishes (or anytime via **Open Lecture Summary** in the popu
 | Situation | What happens |
 | --- | --- |
 | The student scrubs forward past a quiz point | No surprise pause. |
-| The student scrubs back across a finished quiz | It is not asked again. |
+| The student scrubs back across a finished quiz | It is not asked again, unless the student chose **Start quizzes over**. |
 | The student leaves the tab and returns later | Progress is persisted in the browser; finished quizzes stay finished. |
 | The lecture is very short | Fewer quizzes, never more than one per 10 minutes of lecture content. |
 | Playback speed above 1× (e.g. 1.5×, 2×) | Works identically; quiz points are tied to video time, not wall-clock time. |

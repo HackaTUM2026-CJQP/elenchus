@@ -30,7 +30,9 @@ export function App({
     summaryOpen,
     session,
     quizData,
+    courseNotEnabled,
     shareAnonymousStats,
+    quizzesEnabled,
     dark,
     focusKey,
   } = useStore(store);
@@ -66,6 +68,8 @@ export function App({
           lecture={lecture}
           session={session}
           quizData={quizData}
+          canStartOver={!courseNotEnabled}
+          quizzesEnabled={quizzesEnabled}
           focusKey={focusKey}
           actions={actions}
         />

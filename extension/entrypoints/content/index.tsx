@@ -105,6 +105,10 @@ export default defineContentScript({
       submitFeedback: (questionId, feedback) =>
         page?.controller.submitFeedback(questionId, feedback),
       clearFeedback: (questionId) => page?.controller.clearFeedback(questionId),
+      resetProgress: async () => {
+        await page?.controller.resetProgress();
+      },
+      watchFromStart: () => page?.controller.watchFromStart(),
     };
 
     let currentPlayer: PlayerRef | null = null;
@@ -221,6 +225,14 @@ export default defineContentScript({
       openLectureSummary: () => ({
         opened: page?.controller.openSummary() ?? false,
       }),
+      // Only the lecture the popup showed: the tab may have moved on since.
+      resetQuizProgress: async ({ tumStreamId }) => {
+        if (!page || page.controller.tumStreamId !== tumStreamId) {
+          return { reset: false };
+        }
+        await page.controller.resetProgress();
+        return { reset: true };
+      },
     });
 
     ctx.onInvalidated(() => {

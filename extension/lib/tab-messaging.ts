@@ -1,9 +1,10 @@
 /**
  * Messages from the popup to the content script of the active tab
  * (`browser.tabs.sendMessage`). The popup asks for the lecture's status and
- * live score, and asks the page to open the lecture summary. The content
- * script answers with {@link listenForTabMessages}; answers use the same
- * {@link MessageResult} envelope as the background script.
+ * live score, and asks the page to open the lecture summary or to start the
+ * quizzes over. The content script answers with {@link listenForTabMessages};
+ * answers use the same {@link MessageResult} envelope as the background
+ * script.
  */
 import type { LecturePageStatus } from "@/lib/lecture-status";
 import {
@@ -23,7 +24,18 @@ export interface OpenLectureSummaryMessage {
   type: "openLectureSummary";
 }
 
-export type TabMessage = GetLectureStatusMessage | OpenLectureSummaryMessage;
+/** "Start quizzes over": the page forgets the lecture's quiz progress, so
+ * its own writes (an answer still being saved) can't undo the reset. */
+export interface ResetQuizProgressMessage {
+  type: "resetQuizProgress";
+  /** The lecture the popup showed; the page resets only that one. */
+  tumStreamId: number;
+}
+
+export type TabMessage =
+  | GetLectureStatusMessage
+  | OpenLectureSummaryMessage
+  | ResetQuizProgressMessage;
 
 export type TabMessageType = TabMessage["type"];
 
@@ -31,11 +43,15 @@ export interface TabResponses {
   getLectureStatus: LecturePageStatus;
   /** `opened` is false when the page has no lecture to summarize. */
   openLectureSummary: { opened: boolean };
+  /** `reset` is false when the page no longer shows that lecture; an error
+   * when the progress could not be deleted. */
+  resetQuizProgress: { reset: boolean };
 }
 
 const TAB_MESSAGE_TYPES: readonly TabMessageType[] = [
   "getLectureStatus",
   "openLectureSummary",
+  "resetQuizProgress",
 ];
 
 export function isTabMessage(value: unknown): value is TabMessage {

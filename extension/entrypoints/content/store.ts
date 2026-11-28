@@ -43,6 +43,8 @@ export interface ContentState {
   /** "Share anonymous stats" is on. Question feedback goes to the lecturer
    * like answers do, so its buttons only show then. */
   shareAnonymousStats: boolean;
+  /** Quizzes are on for this lecture (the student's settings). */
+  quizzesEnabled: boolean;
   /** Follow TUM Live's dark mode. */
   dark: boolean;
   /** Changes whenever the card should take the keyboard focus again (a new
@@ -63,6 +65,11 @@ export interface ContentActions {
   seekToRecording(recordingSec: number): void;
   submitFeedback(questionId: string, feedback: FeedbackPayload): void;
   clearFeedback(questionId: string): void;
+  /** Forgets the lecture's quiz progress, so every quiz pauses the video
+   * again. Rejects when the progress could not be deleted. */
+  resetProgress(): Promise<void>;
+  /** Closes the summary and plays the recording from the beginning. */
+  watchFromStart(): void;
 }
 
 export interface Store<T> {
@@ -98,6 +105,7 @@ export const initialContentState: ContentState = {
   quizMarkers: [],
   // Off until the settings are loaded, so the buttons never flash.
   shareAnonymousStats: false,
+  quizzesEnabled: true,
   dark: false,
   focusKey: 0,
 };
