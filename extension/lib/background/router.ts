@@ -5,13 +5,20 @@
  * envelope.
  *
  * Every request body is rebuilt here from known fields only, so nothing a
- * page might add (playlist URLs, cookies, session data) can reach the
- * backend. Attempts are dropped here when "Share anonymous stats" is off.
+ * page might add (cookies, session data, download links, the viewer's
+ * account details) can reach the backend. The one link that does is each
+ * view's signed HLS playlist URL, sent with "ingest" so the backend can
+ * download a recording that needs a login: only https playlists on TUM
+ * Live's hosts pass, and the backend uses them only in memory while it
+ * processes the lecture. They are never logged or kept in storage, here or
+ * anywhere else in the extension. Attempts are dropped here when "Share
+ * anonymous stats" is off.
  */
 import type {
   ChatMessageIn,
   ExplainRequest,
   IngestRequest,
+  PlaylistUrls,
   Silence,
   TimeWindow,
   WeakSpotRequest,
@@ -37,7 +44,7 @@ import {
   type MessageResult,
 } from "@/lib/messaging";
 import { getSettings } from "@/lib/settings";
-import { isStreamId } from "@/lib/tum-live";
+import { isStreamId, isTumLivePlaylistUrl } from "@/lib/tum-live";
 
 /** A message whose fields don't have the expected shape. */
 class InvalidMessageError extends Error {}
@@ -83,8 +90,29 @@ function optionalList<T>(
   return Array.isArray(value) ? value.map(item) : invalid(field, "a list");
 }
 
-/** Only the slug, the stream ID and plausible hints; bad hints are dropped
- * because the backend resolves the recording itself anyway. */
+/** The views whose playlist the backend may download, by their key in the
+ * ingest request. */
+const PLAYLIST_VIEWS = ["combined", "presentation", "camera"] as const;
+
+/** Each view's playlist URL when it is a TUM Live HLS playlist; anything
+ * else is dropped (the backend then resolves public recordings itself). */
+function playlistUrls(value: unknown): PlaylistUrls | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const urls: PlaylistUrls = {};
+  for (const view of PLAYLIST_VIEWS) {
+    const url = value[view];
+    if (isTumLivePlaylistUrl(url)) {
+      urls[view] = url;
+    }
+  }
+  return Object.keys(urls).length > 0 ? urls : undefined;
+}
+
+/** Only the slug, the stream ID, plausible hints and TUM Live playlist URLs;
+ * bad hints are dropped because the backend resolves the recording itself
+ * anyway. */
 function ingestBody(message: Record<string, unknown>): IngestRequest {
   const course_slug =
     typeof message.course_slug === "string" &&
@@ -121,6 +149,10 @@ function ingestBody(message: Record<string, unknown>): IngestRequest {
       )
       .slice(0, 1000)
       .map(({ start, end }) => ({ start, end }));
+  }
+  const playlists = playlistUrls(message.playlist_urls);
+  if (playlists) {
+    body.playlist_urls = playlists;
   }
   return body;
 }

@@ -84,7 +84,7 @@ export function SettingsCard({ settings }: { settings: Settings }) {
         <Separator />
         <SwitchRow
           label="Share anonymous stats"
-          description="On your first try, only which option you picked is counted, so lecturers see hard topics. Never who you are."
+          description="On your first try, only which option you picked is counted, so lecturers see hard topics. It's never linked to you."
           checked={settings.shareAnonymousStats}
           onCheckedChange={(shareAnonymousStats) =>
             save({ shareAnonymousStats })

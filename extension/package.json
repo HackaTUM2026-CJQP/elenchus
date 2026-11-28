@@ -16,7 +16,8 @@
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs}\"",
     "check-format": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs}\"",
-    "clean": "rm -rf .next/ node_modules/"
+    "clean": "rm -rf .next/ node_modules/",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -43,6 +44,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.12",
     "web-ext": "^10.5.0",
     "wxt": "^0.21.3"
   }

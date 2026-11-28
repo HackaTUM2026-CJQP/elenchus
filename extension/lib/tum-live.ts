@@ -60,6 +60,35 @@ export function parseRecordingUrl(
   return { courseSlug: match[1], tumStreamId };
 }
 
+/** Longer than any signed playlist URL TUM Live hands out. */
+const MAX_PLAYLIST_URL_LENGTH = 4096;
+
+/**
+ * Whether a value is an HLS playlist on TUM Live's own hosts, like the
+ * signed `playlistUrl` of a watch response's view
+ * (`https://edge.live.rbg.tum.de/vod/<id>/<version>/playlist.m3u8?jwt=...`).
+ * The backend refuses any other URL, and download links are not playlists.
+ */
+export function isTumLivePlaylistUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > MAX_PLAYLIST_URL_LENGTH) {
+    return false;
+  }
+  const url = toUrl(value);
+  if (
+    !url ||
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    !url.pathname.endsWith(".m3u8")
+  ) {
+    return false;
+  }
+  const host = url.hostname;
+  return TUM_LIVE_HOSTS.some(
+    (tumLiveHost) => host === tumLiveHost || host.endsWith(`.${tumLiveHost}`),
+  );
+}
+
 /** Whether a value is a valid TUM Live stream ID (a positive integer that
  * JavaScript represents exactly). */
 export function isStreamId(value: unknown): value is number {
