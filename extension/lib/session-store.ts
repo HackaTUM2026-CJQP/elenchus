@@ -7,6 +7,8 @@
  * One storage key per lecture: `local:lecture-session:<tum_stream_id>`.
  */
 
+import type { RephraseOut } from "@/lib/api-client";
+
 export const SESSION_VERSION = 1;
 
 export interface AnswerRecord {
@@ -56,6 +58,9 @@ export interface LectureSession {
   /** First answer per question ID; later answers never replace it. */
   answers: Record<string, AnswerRecord>;
   retries: Record<string, RetryRecord>;
+  /** Freshly worded variants of wrongly answered questions, requested from
+   * the backend right after the wrong answer, for "Retry mistakes". */
+  rephrases: Record<string, RephraseOut>;
   /** When the end-of-lecture summary opened by itself, so it does so once. */
   summaryShownAt: number | null;
   updatedAt: number;
@@ -86,6 +91,7 @@ export function emptyLectureSession(tumStreamId: number): LectureSession {
     blocks: [],
     answers: {},
     retries: {},
+    rephrases: {},
     summaryShownAt: null,
     updatedAt: 0,
   };
@@ -108,6 +114,10 @@ function normalizeSession(tumStreamId: number, raw: unknown): LectureSession {
       typeof value.answers === "object" && value.answers ? value.answers : {},
     retries:
       typeof value.retries === "object" && value.retries ? value.retries : {},
+    rephrases:
+      typeof value.rephrases === "object" && value.rephrases
+        ? value.rephrases
+        : {},
     summaryShownAt:
       typeof value.summaryShownAt === "number" ? value.summaryShownAt : null,
     updatedAt: typeof value.updatedAt === "number" ? value.updatedAt : 0,
@@ -209,6 +219,17 @@ export function recordRetry(
 ): Promise<LectureSession> {
   return updateLectureSession(tumStreamId, (session) => {
     session.retries[retry.questionId] = { ...retry, answeredAt: Date.now() };
+  });
+}
+
+/** Keeps the rephrased variant of a question for the lecture summary's
+ * "Retry mistakes"; a newer variant replaces an older one. */
+export function storeRephrase(
+  tumStreamId: number,
+  rephrase: RephraseOut,
+): Promise<LectureSession> {
+  return updateLectureSession(tumStreamId, (session) => {
+    session.rephrases[rephrase.question_id] = rephrase;
   });
 }
 

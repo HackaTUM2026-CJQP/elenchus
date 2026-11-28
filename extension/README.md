@@ -9,6 +9,7 @@ npm ci
 npm run build:api-client  # needs the backend on :8000 (or OPENAPI_INPUT)
 npm run build             # Chrome MV3 into .output/chrome-mv3
 npm run build:firefox     # Firefox MV2 into .output/firefox-mv2
+npm test                  # Vitest unit tests (scheduler, playback, quiz flow)
 ```
 
 The background script calls the backend through a client that
@@ -34,7 +35,13 @@ the build also derives the manifest's `host_permissions` from it.
 - `entrypoints/popup/`: settings, the active tab's lecture status, the live
   accuracy badge and "Open Lecture Summary".
 - `entrypoints/welcome/`: the one-page welcome tab.
-- `entrypoints/content.ts`: the content script on TUM Live.
+- `entrypoints/content/`: the content script on TUM Live. `index.tsx` follows
+  SPA navigation and mounts the UI in a shadow root inside the main
+  `.video-js` element (so it stays visible in fullscreen);
+  `lecture-controller.ts` loads the lecture, plans the quizzes, pauses the
+  player at break slots and runs the quiz flow; `player.ts` finds and
+  re-finds the Video.js player; `quiz-overlay.tsx`, `back-to-quiz-pill.tsx`
+  and `lecture-summary.tsx` are the overlays.
 
 ## Shared modules (`lib/`)
 
@@ -51,6 +58,9 @@ the build also derives the manifest's `host_permissions` from it.
 | `identity.ts` | Anonymous install ID and per-question SHA-256 dedup key |
 | `tum-live.ts` | Recording URL parsing, links and the TUM Live playlist URL check |
 | `tum-live-watch.ts` | TUM Live's watch response: title, duration, silences, offsets and the views' signed playlist URLs (memory only) |
+| `quiz/scheduler.ts` | Pure quiz planning: targets from the settings, snapping to break slots, 10-minute spacing, question selection |
+| `quiz/playback.ts` | Tells natural playback from seeks, so only watching across a break pauses the video |
+| `quiz/quiz-flow.ts` | Pure state transitions of one quiz block (answer, rewatch, reshuffle, skip, summary) |
 | `format.ts`, `theme.ts`, `hooks/` | Display helpers, system dark mode, React hooks for settings and progress |
 
 ## Privacy
