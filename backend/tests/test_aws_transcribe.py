@@ -25,7 +25,7 @@ from app.services.transcription.base import TranscriptionError
 
 BUCKET = "team01-tumlive-quiz-405780148883"
 TOKEN = "0123456789"
-STREAM = 76593
+STREAM = 55140
 JOB = f"team01-transcribe-{STREAM}-{TOKEN}"
 AUDIO_KEY = f"team01-media/{TOKEN}/audio.mp3"
 TRANSCRIPT_KEY = f"team01-media/{TOKEN}/transcript.json"

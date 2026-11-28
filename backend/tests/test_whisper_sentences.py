@@ -17,12 +17,12 @@ def _words(text: str, start: float = 0.0, step: float = 0.5) -> list[TimedWord]:
 
 def test_sentences_end_at_terminal_punctuation_and_shift_by_offset():
     segments = group_sentences(
-        _words("Hello everyone. Today we talk about loss functions! Ready?"),
+        _words("Hello everyone. Today we talk about checked exceptions! Ready?"),
         offset_sec=1535.0,
     )
     assert [segment.text for segment in segments] == [
         "Hello everyone.",
-        "Today we talk about loss functions!",
+        "Today we talk about checked exceptions!",
         "Ready?",
     ]
     assert segments[0].start_sec == 1535.0

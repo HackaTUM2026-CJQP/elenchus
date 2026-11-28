@@ -12,7 +12,7 @@ import { collectAskedQuestions } from "./asked-questions";
 import { buildCsv, CSV_COLUMNS, csvField, neutralizeFormula } from "./csv";
 import { exportFileName, fileSlug } from "./download";
 
-const recording = { courseSlug: "dl-ws26", tumStreamId: 76593 };
+const recording = { courseSlug: "WiSe24ItP", tumStreamId: 54307 };
 
 function answer(
   questionId: string,
@@ -98,7 +98,7 @@ describe("collectAskedQuestions", () => {
     expect(q1?.answerPlayerSec).toBe(600);
     expect(q1?.quizPlayerSec).toBe(900);
     expect(q1?.rewatchUrl).toBe(
-      "https://live.rbg.tum.de/w/dl-ws26/76593?t=600",
+      "https://live.rbg.tum.de/w/WiSe24ItP/54307?t=600",
     );
   });
 
@@ -239,7 +239,7 @@ describe("CSV", () => {
         "AI-generated",
         "11:40",
         "700",
-        "https://live.rbg.tum.de/w/dl-ws26/76593?t=700",
+        "https://live.rbg.tum.de/w/WiSe24ItP/54307?t=700",
         "2026-11-28T12:00:00.000Z",
       ].join(","),
     );
@@ -293,14 +293,14 @@ describe("Anki TSV", () => {
     expect(ankiBack(item)).toBe(
       "<b>B) say &quot;yes&quot;</b><br><br>" +
         "Because &lt;script&gt;alert(1)&lt;/script&gt;<br><br>" +
-        '<a href="https://live.rbg.tum.de/w/dl-ws26/76593?t=700">Rewatch on TUM Live at 11:40</a>',
+        '<a href="https://live.rbg.tum.de/w/WiSe24ItP/54307?t=700">Rewatch on TUM Live at 11:40</a>',
     );
   });
 
   it("writes Anki's header lines and one tab-separated note per line", () => {
     const tsv = buildAnkiTsv(items, {
-      courseSlug: "dl-ws26",
-      lectureTitle: "Lecture 5:\tCNNs",
+      courseSlug: "WiSe24ItP",
+      lectureTitle: "W06U04:\tError handling",
     });
     const lines = tsv.split("\n");
     expect(lines.slice(0, 5)).toEqual([
@@ -308,17 +308,17 @@ describe("Anki TSV", () => {
       "#html:true",
       "#columns:Front\tBack\tTags",
       "#tags column:3",
-      "#deck:TUM Live::Lecture 5: CNNs",
+      "#deck:TUM Live::W06U04: Error handling",
     ]);
     const note = lines[5]?.split("\t");
     expect(note).toHaveLength(3);
-    expect(note?.[2]).toBe("TUM_Live dl-ws26 Bit_ops_&_logic");
+    expect(note?.[2]).toBe("TUM_Live WiSe24ItP Bit_ops_&_logic");
     expect(lines[6]).toBe("");
     expect(lines).toHaveLength(7);
   });
 
   it("makes tags without spaces", () => {
-    expect(ankiTag("  Neural  networks\n")).toBe("Neural_networks");
+    expect(ankiTag("  Checked  exceptions\n")).toBe("Checked_exceptions");
   });
 });
 
@@ -330,21 +330,21 @@ describe("file names", () => {
   it("names the file after the lecture, the stream and the filter", () => {
     expect(
       exportFileName({
-        lectureTitle: "Lecture 5 – CNNs",
-        courseSlug: "dl",
-        tumStreamId: 76593,
+        lectureTitle: "W06U04 – Error handling",
+        courseSlug: "WiSe24ItP",
+        tumStreamId: 54307,
         kind: "anki",
         filter: "mistakes",
       }),
-    ).toBe("lecture-5-cnns-76593-anki-mistakes.tsv");
+    ).toBe("w06u04-error-handling-54307-anki-mistakes.tsv");
     expect(
       exportFileName({
         lectureTitle: null,
-        courseSlug: "DL-WS26",
+        courseSlug: "WiSe24ItP",
         tumStreamId: 1,
         kind: "csv",
         filter: "all",
       }),
-    ).toBe("dl-ws26-1-questions.csv");
+    ).toBe("wise24itp-1-questions.csv");
   });
 });

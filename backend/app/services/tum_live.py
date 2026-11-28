@@ -185,6 +185,23 @@ def is_tum_live_media_url(url: str) -> bool:
     )
 
 
+def playlist_belongs_to(url: str, course_slug: str, tum_stream_id: int) -> bool:
+    """Whether a signed recording playlist is one of this stream's (path
+    `/vod/<stream ID>/...`) or one of this course's (older recordings:
+    `/vod/<course slug>_<date><view>.mp4/...`). TUM Live signs the path, so a
+    playlist of another stream or course fails this check."""
+    try:
+        segments = urlsplit(url).path.split("/")
+    except ValueError:
+        return False
+    if len(segments) < 4 or segments[0] != "" or segments[1] != "vod":
+        return False
+    first = segments[2]
+    return first == str(tum_stream_id) or (
+        bool(course_slug) and first.startswith(f"{course_slug}_")
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ViewPlaylists:
     """HLS playlist URLs by view kind (`COMBINED`, `PRESENTATION`,
@@ -211,6 +228,13 @@ class ViewPlaylists:
 
     def __bool__(self) -> bool:
         return bool(self.urls)
+
+    def belong_to(self, course_slug: str, tum_stream_id: int) -> bool:
+        """Whether every playlist is this stream's (see `playlist_belongs_to`)."""
+        return all(
+            playlist_belongs_to(url, course_slug, tum_stream_id)
+            for url in self.urls.values()
+        )
 
     def first(self, *kinds: str) -> str | None:
         """The playlist of the first available view among `kinds`."""

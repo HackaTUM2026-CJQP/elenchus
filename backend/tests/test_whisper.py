@@ -58,13 +58,13 @@ class FakeModel:
             FakeWord(0.5, 0.9, " Heute"),
             FakeWord(1.0, 1.4, " lernen"),
             FakeWord(1.5, 1.9, " wir"),
-            FakeWord(2.0, 2.6, " Gradienten."),
+            FakeWord(2.0, 2.6, " Ausnahmen."),
             FakeWord(3.0, 3.4, " Das"),
             FakeWord(3.5, 3.9, " ist"),
             FakeWord(4.0, 4.6, " wichtig."),
         ]
         segments = [
-            FakeSegment(0.5, 3.4, " Heute lernen wir Gradienten. Das", words[:5]),
+            FakeSegment(0.5, 3.4, " Heute lernen wir Ausnahmen. Das", words[:5]),
             FakeSegment(3.5, 4.6, " ist wichtig.", words[5:]),
             FakeSegment(5.0, 6.0, " Ohne Wortzeiten.", None),
         ]
@@ -163,7 +163,7 @@ def test_first_chunk_detects_language_and_shifts_sentences(
     fake_models: dict[str, FakeModel], audio_file: Path
 ):
     result = WhisperTranscriber(model_name="small", device="auto").transcribe(
-        audio_file, chunk_start_sec=1535.0, language=None, tum_stream_id=76593
+        audio_file, chunk_start_sec=1535.0, language=None, tum_stream_id=55140
     )
 
     model = fake_models["mps"]
@@ -174,7 +174,7 @@ def test_first_chunk_detects_language_and_shifts_sentences(
     assert options["vad_filter"] is True
     assert options["word_timestamps"] is True
     assert [segment.text for segment in result.segments] == [
-        "Heute lernen wir Gradienten.",
+        "Heute lernen wir Ausnahmen.",
         "Das ist wichtig.",
         "Ohne Wortzeiten.",
     ]
@@ -189,7 +189,7 @@ def test_later_chunks_use_the_known_language(
     fake_models: dict[str, FakeModel], audio_file: Path
 ):
     result = WhisperTranscriber().transcribe(
-        audio_file, chunk_start_sec=3035.0, language="en", tum_stream_id=76593
+        audio_file, chunk_start_sec=3035.0, language="en", tum_stream_id=55140
     )
     model = fake_models["mps"]
     assert result.language == "en"
@@ -205,7 +205,7 @@ def test_gpu_failure_retries_on_the_cpu(
         audio_file, chunk_start_sec=0.0, language="de", tum_stream_id=1
     )
     assert fake_models["cpu"].transcribe_calls
-    assert result.segments[0].text == "Heute lernen wir Gradienten."
+    assert result.segments[0].text == "Heute lernen wir Ausnahmen."
 
     fake_models["cpu"].fail_transcribe = True
     with pytest.raises(TranscriptionError, match="speech recognition failed"):

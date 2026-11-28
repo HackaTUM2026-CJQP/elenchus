@@ -13,7 +13,7 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 
 from app.schemas.common import MAX_STREAM_ID, ErrorOut
-from app.services.errors import NotFoundError
+from app.services.errors import NotFoundError, course_not_enabled
 
 StreamId = Annotated[
     int, Path(gt=0, le=MAX_STREAM_ID, description="TUM Live stream ID")
@@ -21,6 +21,7 @@ StreamId = Annotated[
 
 _ERROR_DESCRIPTIONS = {
     status.HTTP_400_BAD_REQUEST: "Invalid input",
+    status.HTTP_403_FORBIDDEN: "Quizzes are not enabled for the lecture's course",
     status.HTTP_404_NOT_FOUND: "Not found",
     status.HTTP_409_CONFLICT: "Not possible in the current state",
     status.HTTP_413_CONTENT_TOO_LARGE: "Upload too large",
@@ -38,6 +39,14 @@ def error_responses(*codes: int) -> dict[int | str, dict[str, Any]]:
 
 def unknown_lecture(tum_stream_id: int) -> NotFoundError:
     return NotFoundError(f"Lecture {tum_stream_id} is unknown. Import it first.")
+
+
+def ensure_course_enabled(row: dict[str, Any]) -> None:
+    """Refuse lecture content of a course that isn't approved (403). `row`
+    carries the course's `allowed_for_processing` and `course_name`.
+    Student-facing endpoints call this; the lecturer's dashboard doesn't."""
+    if not row["allowed_for_processing"]:
+        raise course_not_enabled(row["course_name"])
 
 
 def lecture_id(conn: Connection[DictRow], tum_stream_id: int) -> UUID:

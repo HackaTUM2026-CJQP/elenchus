@@ -35,6 +35,7 @@ MAX_FRAME_BYTES = 4 * 1024 * 1024
     "/lectures/{tum_stream_id}/explain",
     responses=error_responses(
         status.HTTP_400_BAD_REQUEST,
+        status.HTTP_403_FORBIDDEN,
         status.HTTP_404_NOT_FOUND,
         status.HTTP_409_CONFLICT,
         status.HTTP_413_CONTENT_TOO_LARGE,

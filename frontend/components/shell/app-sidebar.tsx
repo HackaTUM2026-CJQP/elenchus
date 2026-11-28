@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ListChecksIcon, ShieldCheckIcon } from "lucide-react";
 
 import { CourseNavList } from "@/components/shell/course-nav-list";
+import { CoursesNavItem } from "@/components/shell/courses-nav-item";
 import { NeedsAttentionNavItem } from "@/components/shell/needs-attention-nav-item";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
@@ -58,8 +59,9 @@ function CourseNavSkeleton() {
 }
 
 /**
- * The TUM navy sidebar: the questions that need attention, every course with
- * its lectures, and the display settings. Collapses to icons on desktop and
+ * The TUM navy sidebar: the questions that need attention, the courses page
+ * (quizzes on or off per course), every course with its lectures, and the
+ * display settings. Collapses to icons on desktop and
  * becomes a sheet on phones.
  */
 export function AppSidebar() {
@@ -95,11 +97,12 @@ export function AppSidebar() {
             <Suspense fallback={<NeedsAttentionNavItem count={null} />}>
               <NeedsAttentionNav />
             </Suspense>
+            <CoursesNavItem />
           </SidebarMenu>
         </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupLabel className="text-sidebar-muted">
-            Courses
+            Lectures
           </SidebarGroupLabel>
           <Suspense fallback={<CourseNavSkeleton />}>
             <CourseNav />

@@ -24,7 +24,7 @@ export function fileSlug(text: string, maxLength = 60): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** E.g. `deep-learning-lecture-5-76593-anki-mistakes.tsv`. */
+/** E.g. `w06u04-error-handling-54307-anki-mistakes.tsv`. */
 export function exportFileName(params: {
   lectureTitle: string | null;
   courseSlug: string;

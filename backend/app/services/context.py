@@ -12,6 +12,7 @@ from psycopg.rows import DictRow
 from app.dependencies import unknown_lecture
 from app.models import Language
 from app.services.ai.base import LectureContext, LectureInfo, SlideNote
+from app.services.errors import course_not_enabled
 from app.services.transcription.base import TranscriptSegment
 
 # Upper bounds that keep prompts reasonably small.
@@ -39,16 +40,19 @@ class LectureRow(TypedDict):
     uploaded_slides_text: str | None
     course_name: str
     course_slug: str
+    allowed_for_processing: bool
 
 
 def load_lecture(conn: Connection[DictRow], tum_stream_id: int) -> LectureRow:
-    """The lecture with its course name, or `NotFoundError`."""
+    """The lecture with its course name: `NotFoundError` if it's unknown,
+    `CourseNotEnabledError` if its course isn't approved."""
     row = conn.execute(
         """
         SELECT l.id, l.tum_stream_id, l.title, l.lecture_url, l.status,
                l.error_message, l.processed_until_sec, l.duration_sec,
                l.speech_start_sec, l.speech_end_sec, l.detected_language,
-               l.uploaded_slides_text, c.name AS course_name, c.slug AS course_slug
+               l.uploaded_slides_text, c.name AS course_name, c.slug AS course_slug,
+               c.allowed_for_processing
         FROM lectures l JOIN courses c ON c.id = l.course_id
         WHERE l.tum_stream_id = %s
         """,
@@ -56,6 +60,8 @@ def load_lecture(conn: Connection[DictRow], tum_stream_id: int) -> LectureRow:
     ).fetchone()
     if row is None:
         raise unknown_lecture(tum_stream_id)
+    if not row["allowed_for_processing"]:
+        raise course_not_enabled(row["course_name"])
     return cast(LectureRow, row)
 
 

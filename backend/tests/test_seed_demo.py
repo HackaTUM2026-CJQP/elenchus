@@ -24,6 +24,7 @@ from scripts.seed_demo import (
     DATA_DIR,
     DemoDataError,
     DemoLectureFile,
+    SeedError,
     demo_lecture_id,
     demo_question_id,
     dump_demo_json,
@@ -34,8 +35,10 @@ from scripts.seed_demo import (
 )
 from tests.conftest import BACKEND_DIR, TEST_DATABASE_URL
 from tests.helpers import (
-    SILENCES_75078,
-    SILENCES_76593,
+    ITP_COURSE_ID,
+    ITP_COURSE_NAME,
+    ITP_SLUG,
+    SILENCES_54307,
     TABLES,
     FakeTumLive,
     count,
@@ -43,17 +46,17 @@ from tests.helpers import (
     lecture_row,
     stored_text,
     wait_until_idle,
-    watch_76593,
+    watch_55140,
 )
 
-DL = 76593
-ILAB = 75078
+DEMO = 54307  # "W06U04 Error handling", the demo lecture
+REGEX = 55140  # another recording of the course, imported live in tests
 SENTENCE_END = (".", "?", "!", "…")
-SOFTMAX = demo_question_id(DL, "softmax-as-soft-max-4fa2e413")
-XAVIER = demo_question_id(DL, "xavier-kaiming-variance")
-ZERO_INIT = demo_question_id(DL, "zero-weight-initialization-e70224fa")
-TCP_CUBIC = demo_question_id(ILAB, "tcp-cubic-growth")
-MATCHING = demo_question_id(ILAB, "matching-preference")
+PROPAGATION = demo_question_id(DEMO, "exception-propagation-5851d0aa")
+MATCHING = demo_question_id(DEMO, "matching-catch-blocks-90ed329a")
+FINALLY = demo_question_id(DEMO, "finally-block-194440a1")
+CUSTOM = demo_question_id(DEMO, "custom-exceptions-bbe76836")
+HIDDEN = demo_question_id(DEMO, "programming-errors-vs-exceptions-2070a24c")
 
 
 @pytest.fixture(scope="module")
@@ -92,51 +95,33 @@ def accuracy(question: Any) -> float | None:
 
 
 class TestDemoFiles:
-    def test_lecture_76593_has_its_real_tum_live_metadata(
+    def test_the_demo_lecture_has_its_real_tum_live_metadata(
         self, demo: dict[int, DemoLectureFile]
     ) -> None:
-        item = demo[DL]
+        assert list(demo) == [DEMO]  # only the approved course's lecture
+        item = demo[DEMO]
         assert item.notice.startswith("DEMO DATA")
         assert (item.course.slug, item.course.name, item.course.tum_course_id) == (
-            "950942542",
-            "Introduction to Deep Learning (IN2346)",
-            2469,
+            ITP_SLUG,
+            ITP_COURSE_NAME,
+            ITP_COURSE_ID,
         )
         lecture = item.lecture
-        assert lecture.title == "Lecture: Nov 24, 2026"
-        assert lecture.duration_sec == 7799
-        assert [(s.start, s.end) for s in lecture.silences] == [
-            (s["start"], s["end"]) for s in SILENCES_76593
-        ]
-        assert (lecture.speech_start_sec, lecture.speech_end_sec) == (1535, 5787)
-        assert (lecture.status, lecture.detected_language) == ("completed", "en")
-        assert lecture.processed_until_sec == 5787
-
-    def test_lecture_75078_has_its_real_tum_live_metadata(
-        self, demo: dict[int, DemoLectureFile]
-    ) -> None:
-        item = demo[ILAB]
-        assert item.notice.startswith("DEMO DATA")
-        assert (item.course.slug, item.course.name, item.course.tum_course_id) == (
-            "ilab_info",
-            "iLab info event",
-            2434,
-        )
-        lecture = item.lecture
-        assert lecture.title == "Info Event"
+        assert lecture.title == "W06U04 Error handling"
         # TUM Live reports no duration; this is the length of its HLS playlist.
-        assert lecture.duration_sec == 7799
+        assert lecture.duration_sec == 2628
         assert [(s.start, s.end) for s in lecture.silences] == [
-            (s["start"], s["end"]) for s in SILENCES_75078
+            (s["start"], s["end"]) for s in SILENCES_54307
         ]
-        assert (lecture.speech_start_sec, lecture.speech_end_sec) == (908, 4503)
+        assert (lecture.speech_start_sec, lecture.speech_end_sec) == (0, 2628)
         assert (lecture.status, lecture.detected_language) == ("completed", "en")
+        assert lecture.processed_until_sec == 2628
 
     def test_the_question_pool_covers_every_dashboard_state(
         self, demo: dict[int, DemoLectureFile]
     ) -> None:
         questions = [q for item in demo.values() for q in item.questions]
-        assert len(questions) >= 15
+        assert len(questions) >= 12
         assert any(q.is_verified_by_lecturer for q in questions)
         assert any(q.is_pinned_mandatory for q in questions)
         assert sum(not q.is_active for q in questions) == 1
@@ -166,11 +151,10 @@ class TestDemoFiles:
                 <= len(positions) / 2
             )
 
-    @pytest.mark.parametrize("stream", [DL, ILAB])
     def test_the_timeline_matches_the_recording(
-        self, demo: dict[int, DemoLectureFile], stream: int
+        self, demo: dict[int, DemoLectureFile]
     ) -> None:
-        item = demo[stream]
+        item = demo[DEMO]
         lecture = item.lecture
         speech_start, speech_end = lecture.speech_start_sec, lecture.speech_end_sec
         assert speech_end is not None
@@ -185,7 +169,11 @@ class TestDemoFiles:
         # quiet stretches such as a student's answer, which Amazon Transcribe
         # still transcribes, and its sentence segments span short pauses. So a
         # silence may contain some speech, but never be spoken through.
-        inner = [s for s in lecture.silences if 0 < s.start and s.end < 7799]
+        inner = [
+            s
+            for s in lecture.silences
+            if 0 < s.start and s.end < (lecture.duration_sec or 0)
+        ]
         assert inner
         for silence in inner:
             spoken = sum(
@@ -200,8 +188,10 @@ class TestDemoFiles:
 
         sentence_ends = [s.end_sec for s in segments if s.text.endswith(SENTENCE_END)]
         slots = [slot.timestamp_sec for slot in item.break_slots]
-        assert slots == sorted(slots) and len(slots) >= 10
-        assert all(b - a >= 150 for a, b in pairwise(slots))
+        assert slots == sorted(slots) and len(slots) >= 8
+        # MIN_SLOT_GAP_SEC (150 s) applies within a chunk; slots on both sides
+        # of a chunk boundary are planned separately and may be a bit closer.
+        assert all(b - a >= 120 for a, b in pairwise(slots))
         silence_starts = [s.start for s in lecture.silences]
         for slot in slots:
             assert speech_start + 90 < slot <= speech_end
@@ -239,14 +229,18 @@ class TestLoader:
     def _write(self, directory: Path, name: str, document: dict[str, Any]) -> None:
         (directory / name).write_text(dump_demo_json(document), encoding="utf-8")
 
-    def _document(self, stream: int = ILAB) -> dict[str, Any]:
+    def _document(self, stream: int = DEMO) -> dict[str, Any]:
         return json.loads(
             (DATA_DIR / f"lecture_{stream}.json").read_text(encoding="utf-8")
         )
 
-    def test_only_selects_streams_in_the_given_order(self) -> None:
-        selected = load_demo_files(only=[DL, ILAB, DL])
-        assert [item.lecture.tum_stream_id for item in selected] == [DL, ILAB]
+    def test_only_selects_streams_in_the_given_order(self, tmp_path: Path) -> None:
+        other = self._document()
+        other["lecture"]["tum_stream_id"] = REGEX
+        self._write(tmp_path, "a.json", self._document())
+        self._write(tmp_path, "b.json", other)
+        selected = load_demo_files(tmp_path, only=[REGEX, DEMO, REGEX])
+        assert [item.lecture.tum_stream_id for item in selected] == [REGEX, DEMO]
 
     def test_unknown_streams_are_reported(self) -> None:
         with pytest.raises(DemoDataError, match=r"No demo data for stream\(s\) 1 "):
@@ -260,7 +254,7 @@ class TestLoader:
         self._write(tmp_path, "a.json", self._document())
         self._write(tmp_path, "b.json", self._document())
         with pytest.raises(
-            DemoDataError, match="b.json: stream 75078 is described twice"
+            DemoDataError, match="b.json: stream 54307 is described twice"
         ):
             load_demo_files(tmp_path)
 
@@ -291,9 +285,9 @@ class TestLoader:
     def test_invalid_files_are_rejected(self, tmp_path: Path, change: Any) -> None:
         document = self._document()
         change(document)
-        self._write(tmp_path, "lecture_75078.json", document)
+        self._write(tmp_path, "lecture_54307.json", document)
         with pytest.raises(
-            DemoDataError, match="lecture_75078.json: invalid demo data"
+            DemoDataError, match="lecture_54307.json: invalid demo data"
         ):
             load_demo_files(tmp_path)
 
@@ -308,10 +302,7 @@ class TestSeed:
         self, db: Connection[DictRow], demo: dict[int, DemoLectureFile]
     ) -> None:
         results = seed(db, load_demo_files())
-        assert [(r.tum_stream_id, r.seeded) for r in results] == [
-            (ILAB, True),
-            (DL, True),
-        ]
+        assert [(r.tum_stream_id, r.seeded) for r in results] == [(DEMO, True)]
         for stream, item in demo.items():
             lecture = lecture_row(stream)
             assert lecture is not None
@@ -351,7 +342,8 @@ class TestSeed:
                 assert row["correct"] == sum(
                     a.choice == question.correct_option_index for a in question.attempts
                 )
-        assert count(db, "SELECT count(*) FROM courses") == 2
+        # The demo lecture belongs to the approved course; no other course.
+        assert count(db, "SELECT count(*) FROM courses") == 1
         # Seeding stores no playlist URL, token or session of any kind.
         text = stored_text(db).casefold()
         for secret in ("m3u8", "jwt", "playlist", "cookie"):
@@ -376,7 +368,7 @@ class TestSeed:
         seeded = snapshot(db, ignore)
 
         edited = client.patch(
-            f"/api/questions/{SOFTMAX}",
+            f"/api/questions/{FINALLY}",
             json={
                 "question_text": "Edited by the lecturer?",
                 "is_verified_by_lecturer": True,
@@ -384,20 +376,20 @@ class TestSeed:
         )
         assert edited.status_code == 200
         created = client.post(
-            f"/api/lectures/{DL}/questions",
+            f"/api/lectures/{DEMO}/questions",
             json={
                 "question_text": "A lecturer's own question?",
                 "options": ["One", "Two", "Three", "Four"],
                 "correct_option_index": 2,
                 "explanation": "Because.",
-                "answer_timestamp_sec": 3000,
+                "answer_timestamp_sec": 2000,
                 "topic_tag": "Custom",
             },
         )
         assert created.status_code == 201
-        assert client.delete(f"/api/questions/{XAVIER}").status_code == 204
+        assert client.delete(f"/api/questions/{CUSTOM}").status_code == 204
         recorded = client.post(
-            f"/api/questions/{TCP_CUBIC}/attempts",
+            f"/api/questions/{PROPAGATION}/attempts",
             json={
                 "dedup_key": "f" * 64,
                 "selected_option_index": 0,
@@ -426,34 +418,59 @@ class TestSeed:
             assert time.perf_counter() - started < 2.0
 
     def test_a_live_import_is_kept_unless_forced(self, db: Connection[DictRow]) -> None:
-        live_id = insert_lecture(
-            db, DL, slug="950942542", duration_sec=7799, speech=(1535, 5787)
-        )
-        results = {r.tum_stream_id: r for r in seed(db, load_demo_files())}
-        assert results[ILAB].seeded
-        assert not results[DL].seeded
-        assert "--force" in results[DL].message
-        lecture = lecture_row(DL)
+        live_id = insert_lecture(db, DEMO, slug=ITP_SLUG, duration_sec=2628)
+        (result,) = seed(db, load_demo_files())
+        assert not result.seeded
+        assert "--force" in result.message
+        lecture = lecture_row(DEMO)
         assert lecture is not None and lecture["id"] == live_id
 
-        results = {r.tum_stream_id: r for r in seed(db, load_demo_files(), force=True)}
-        assert results[DL].seeded
-        lecture = lecture_row(DL)
-        assert lecture is not None and lecture["id"] == demo_lecture_id(DL)
-        assert count(db, "SELECT count(*) FROM lectures") == 2
+        (result,) = seed(db, load_demo_files(), force=True)
+        assert result.seeded
+        lecture = lecture_row(DEMO)
+        assert lecture is not None and lecture["id"] == demo_lecture_id(DEMO)
+        assert count(db, "SELECT count(*) FROM lectures") == 1
 
     def test_remove_deletes_only_demo_lectures(self, db: Connection[DictRow]) -> None:
-        seed(db, load_demo_files(only=[DL]))
-        live_id = insert_lecture(db, ILAB, slug="ilab_info")
-        results = remove(db, load_demo_files())
-        messages = {r.tum_stream_id: r.message for r in results}
-        assert messages[DL] == f"Removed demo lecture {DL}."
-        assert "nothing removed" in messages[ILAB]
+        seed(db, load_demo_files())
+        live_id = insert_lecture(db, REGEX, slug=ITP_SLUG)
+        (result,) = remove(db, load_demo_files())
+        assert result.message == f"Removed demo lecture {DEMO}."
         assert [
             row["id"] for row in db.execute("SELECT id FROM lectures").fetchall()
         ] == [live_id]
         assert count(db, "SELECT count(*) FROM questions") == 0
         assert count(db, "SELECT count(*) FROM anonymous_attempts") == 0
+        (again,) = remove(db, load_demo_files())
+        assert "nothing removed" in again.message
+
+    def test_a_course_that_is_not_approved_is_never_seeded(
+        self, db: Connection[DictRow], tmp_path: Path
+    ) -> None:
+        document = json.loads(
+            (DATA_DIR / f"lecture_{DEMO}.json").read_text(encoding="utf-8")
+        )
+        document["course"] = {
+            "tum_course_id": 2000,
+            "slug": "other-course",
+            "name": "A course without consent",
+            "year": 2026,
+            "term": "W",
+        }
+        (tmp_path / "lecture.json").write_text(
+            dump_demo_json(document), encoding="utf-8"
+        )
+        with pytest.raises(SeedError, match="A course without consent is not approved"):
+            seed(db, load_demo_files(tmp_path))
+        assert count(db, "SELECT count(*) FROM lectures") == 0
+        assert count(db, "SELECT count(*) FROM transcript_segments") == 0
+        assert count(db, "SELECT count(*) FROM courses") == 1  # the approved one
+
+        # Turning the approved course off blocks its demo lecture as well.
+        db.execute("UPDATE courses SET allowed_for_processing = false")
+        with pytest.raises(SeedError, match="not approved"):
+            seed(db, load_demo_files())
+        assert count(db, "SELECT count(*) FROM lectures") == 0
 
 
 class TestCommandLine:
@@ -463,18 +480,17 @@ class TestCommandLine:
         assert main([]) == 0
         out = capsys.readouterr().out
         assert (
-            "Seeded demo lecture 76593 (Introduction to Deep Learning (IN2346)" in out
+            f"Seeded demo lecture {DEMO} ({ITP_COURSE_NAME}: W06U04 Error handling)"
+            in out
         )
-        assert "Seeded demo lecture 75078 (iLab info event: Info Event)" in out
         match = re.search(
-            r"Demo data: 2 of 2 lecture\(s\) seeded in ([0-9.]+) s\.", out
+            r"Demo data: 1 of 1 lecture\(s\) seeded in ([0-9.]+) s\.", out
         )
         assert match is not None and float(match[1]) < 2.0
 
-        assert main(["--remove", "--only", str(ILAB)]) == 0
-        assert capsys.readouterr().out.strip() == f"Removed demo lecture {ILAB}."
-        assert lecture_row(ILAB) is None
-        assert lecture_row(DL) is not None
+        assert main(["--remove", "--only", str(DEMO)]) == 0
+        assert capsys.readouterr().out.strip() == f"Removed demo lecture {DEMO}."
+        assert lecture_row(DEMO) is None
 
     def test_invalid_data_is_an_error_without_database_changes(
         self,
@@ -496,7 +512,7 @@ class TestCommandLine:
 
     def test_the_module_runs_as_a_script(self, db: Connection[DictRow]) -> None:
         completed = subprocess.run(
-            [sys.executable, "-m", "scripts.seed_demo", "--only", str(ILAB)],
+            [sys.executable, "-m", "scripts.seed_demo", "--only", str(DEMO)],
             cwd=BACKEND_DIR,
             env={**os.environ, "DATABASE_URL": TEST_DATABASE_URL},
             capture_output=True,
@@ -506,7 +522,7 @@ class TestCommandLine:
         )
         assert completed.returncode == 0, completed.stderr
         assert "Demo data: 1 of 1 lecture(s) seeded" in completed.stdout
-        assert lecture_row(ILAB) is not None
+        assert lecture_row(DEMO) is not None
 
 
 class TestSeededDemoThroughTheApi:
@@ -518,22 +534,24 @@ class TestSeededDemoThroughTheApi:
     ) -> None:
         seed(db, load_demo_files())
         lectures = client.get("/api/lectures").json()
-        # Newest first: the Deep Learning lecture was recorded after the info event.
-        assert [item["tum_stream_id"] for item in lectures] == [DL, ILAB]
-        dl = lectures[0]
-        assert dl["status"] == "completed"
-        assert dl["question_count"] == len(demo[DL].questions)
-        assert dl["active_question_count"] == len(demo[DL].questions) - 1
-        assert dl["total_attempts"] == sum(len(q.attempts) for q in demo[DL].questions)
+        assert [item["tum_stream_id"] for item in lectures] == [DEMO]
+        summary = lectures[0]
+        assert summary["status"] == "completed"
+        assert summary["course"]["allowed_for_processing"] is True
+        assert summary["question_count"] == len(demo[DEMO].questions)
+        assert summary["active_question_count"] == len(demo[DEMO].questions) - 1
+        assert summary["total_attempts"] == sum(
+            len(q.attempts) for q in demo[DEMO].questions
+        )
 
-        quiz = client.get(f"/api/lectures/{DL}/quiz-data").json()
+        quiz = client.get(f"/api/lectures/{DEMO}/quiz-data").json()
         ids = [q["id"] for q in quiz["questions"]]
-        assert str(ZERO_INIT) not in ids  # the inactive question
-        assert len(ids) == len(demo[DL].questions) - 1
+        assert str(HIDDEN) not in ids  # the inactive question
+        assert len(ids) == len(demo[DEMO].questions) - 1
         times = [q["answer_timestamp_sec"] for q in quiz["questions"]]
         assert times == sorted(times)
         assert [s["timestamp_sec"] for s in quiz["break_slots"]] == [
-            s.timestamp_sec for s in demo[DL].break_slots
+            s.timestamp_sec for s in demo[DEMO].break_slots
         ]
         badges = {
             (q["source"], q["is_verified_by_lecturer"], q["is_pinned_mandatory"])
@@ -543,19 +561,11 @@ class TestSeededDemoThroughTheApi:
         assert ("ai", True, True) in badges
         assert ("ai", False, False) in badges
 
-        analytics = client.get(f"/api/lectures/{DL}/analytics").json()
+        analytics = client.get(f"/api/lectures/{DEMO}/analytics").json()
         attention = [item["question_id"] for item in analytics["needs_attention"]]
-        assert attention == [str(SOFTMAX), str(XAVIER)]  # worst first
+        assert attention == [str(MATCHING), str(PROPAGATION)]  # worst first
         assert analytics["rewatch_before_answer_rate"] > 0
         assert analytics["skip_rate"] > 0
-        ilab = client.get(f"/api/lectures/{ILAB}/analytics").json()
-        # 5 of 11 correct is 45.5 %: just above the threshold.
-        assert [item["question_id"] for item in ilab["needs_attention"]] == [
-            str(TCP_CUBIC)
-        ]
-        assert str(MATCHING) not in {
-            item["question_id"] for item in ilab["needs_attention"]
-        }
 
 
 class TestExport:
@@ -583,11 +593,11 @@ class TestExport:
         fake_tum_live: FakeTumLive,
         tmp_path: Path,
     ) -> None:
-        fake_tum_live.add_watch("950942542", DL, watch_76593())
+        fake_tum_live.add_watch(ITP_SLUG, REGEX, watch_55140())
         assert (
             client.post(
                 "/api/lectures/ingest",
-                json={"course_slug": "950942542", "tum_stream_id": DL},
+                json={"course_slug": ITP_SLUG, "tum_stream_id": REGEX},
             ).status_code
             == 202
         )
@@ -596,12 +606,12 @@ class TestExport:
         assert "signed-test-token" not in stored_text(db)
         assert "m3u8" not in stored_text(db)
 
-        document = export_lecture(db, DL, with_attempts=True)
+        document = export_lecture(db, REGEX, with_attempts=True)
         assert document["origin"] == "pipeline"
         assert document["notice"].startswith("DEMO DATA exported from the database")
         question_count = len(document["questions"])
         assert question_count > 0
-        (tmp_path / f"lecture_{DL}.json").write_text(
+        (tmp_path / f"lecture_{REGEX}.json").write_text(
             dump_demo_json(document), encoding="utf-8"
         )
 
@@ -609,14 +619,14 @@ class TestExport:
         assert not result.seeded  # the live import is kept ...
         (result,) = seed(db, load_demo_files(tmp_path), force=True)
         assert result.seeded  # ... unless forced
-        quiz = client.get(f"/api/lectures/{DL}/quiz-data").json()
-        assert quiz["lecture_id"] == str(demo_lecture_id(DL))
+        quiz = client.get(f"/api/lectures/{REGEX}/quiz-data").json()
+        assert quiz["lecture_id"] == str(demo_lecture_id(REGEX))
         assert len(quiz["questions"]) == question_count
 
     def test_demo_attempts_carry_over_to_fresh_questions(
         self, demo: dict[int, DemoLectureFile]
     ) -> None:
-        previous = demo[ILAB]
+        previous = demo[DEMO]
         document = previous.model_dump(mode="json")
         old_ai = [q for q in previous.questions if q.source == "ai"]
         for number, question in enumerate(document["questions"]):
@@ -660,7 +670,7 @@ class TestExport:
         self, db: Connection[DictRow]
     ) -> None:
         with pytest.raises(ExportError, match="not in the database"):
-            export_lecture(db, DL)
-        insert_lecture(db, DL, slug="950942542", status="first_chunk_ready")
+            export_lecture(db, REGEX)
+        insert_lecture(db, REGEX, slug=ITP_SLUG, status="first_chunk_ready")
         with pytest.raises(ExportError, match="still 'first_chunk_ready'"):
-            export_lecture(db, DL)
+            export_lecture(db, REGEX)

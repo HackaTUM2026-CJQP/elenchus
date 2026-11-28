@@ -67,9 +67,9 @@ def make_pdf(pages: list[list[str]]) -> bytes:
 
 SLIDES = make_pdf(
     [
-        ["Training Neural Networks", "Loss functions and activations"],
+        ["Error Handling in Java", "Exceptions and the call stack"],
         [],  # a picture-only slide
-        ["Xavier initialization: Var(w) = 1/n", "Kaiming: Var(w) = 2/n"],
+        ["Checked: declare them with throws", "Unchecked: RuntimeException"],
     ]
 )
 
@@ -87,7 +87,7 @@ def upload(
 def lecture(db: Connection[DictRow]) -> None:
     lecture_id = insert_lecture(db, STREAM, speech=(0, 600))
     insert_segments(
-        db, lecture_id, [(100, 110, "Xavier initialization is a way to scale weights.")]
+        db, lecture_id, [(100, 110, "A checked exception has to be declared.")]
     )
 
 
@@ -99,10 +99,10 @@ def test_upload_stores_the_text_per_slide(client: TestClient, lecture: None) -> 
     assert body["pages"] == 3
     stored = (lecture_row(STREAM) or {})["uploaded_slides_text"]
     assert body["characters"] == len(stored)
-    assert stored.startswith("## Slide 1\nTraining Neural Networks")
+    assert stored.startswith("## Slide 1\nError Handling in Java")
     assert "## Slide 2" not in stored  # no text on that page
     assert (
-        "## Slide 3\nXavier initialization: Var(w) = 1/n\nKaiming: Var(w) = 2/n"
+        "## Slide 3\nChecked: declare them with throws\nUnchecked: RuntimeException"
         in stored
     )
 
@@ -120,7 +120,7 @@ def test_uploaded_text_reaches_the_ai_context(
         == 200
     )
     uploaded = spy.explain_calls[0][0].uploaded_slides_text
-    assert uploaded is not None and "Kaiming: Var(w) = 2/n" in uploaded
+    assert uploaded is not None and "Unchecked: RuntimeException" in uploaded
 
 
 def test_a_new_upload_replaces_the_old_text(client: TestClient, lecture: None) -> None:

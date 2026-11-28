@@ -55,6 +55,11 @@ function QuestionRow({ entry }: { entry: FlaggedQuestion }) {
           {question.question_text}
         </Link>
         <p className="truncate text-caption text-muted-foreground">
+          {!lecture.course.allowed_for_processing && (
+            <span className="font-medium text-foreground/80">
+              Quizzes off ·{" "}
+            </span>
+          )}
           {lecture.title}, {lecture.course.name}, at{" "}
           <span className="tabular-nums">
             {formatTimestamp(question.answer_timestamp_sec)}

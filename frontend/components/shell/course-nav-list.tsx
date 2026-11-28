@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
   CircleAlertIcon,
   Loader2Icon,
+  ToggleLeftIcon,
 } from "lucide-react";
 
 import {
@@ -26,7 +27,11 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-import { lectureIdFromPath, type NavCourse } from "@/lib/course-nav";
+import {
+  courseSettingsHref,
+  lectureIdFromPath,
+  type NavCourse,
+} from "@/lib/course-nav";
 
 /** Small courses lists start expanded; longer ones only show the open one. */
 const EXPAND_ALL_UP_TO = 3;
@@ -79,7 +84,11 @@ function CourseItem({
       <CollapsibleTrigger
         render={
           <SidebarMenuButton
-            tooltip={course.name}
+            tooltip={
+              course.quizzesEnabled
+                ? course.name
+                : `${course.name} (quizzes off)`
+            }
             title={course.name}
             className="text-sidebar-foreground"
           />
@@ -87,6 +96,17 @@ function CourseItem({
       >
         <BookOpenIcon aria-hidden />
         <span className="min-w-0 flex-1 truncate">{course.name}</span>
+        {!course.quizzesEnabled && (
+          <>
+            <span
+              aria-hidden
+              className="shrink-0 rounded-sm bg-white/10 px-1.5 text-[0.6875rem] leading-4 font-medium text-sidebar-muted"
+            >
+              Off
+            </span>
+            <span className="sr-only">, quizzes off</span>
+          </>
+        )}
         <ChevronRightIcon
           aria-hidden
           className="ml-auto text-sidebar-muted transition-transform duration-200 group-data-open/collapsible:rotate-90"
@@ -94,6 +114,23 @@ function CourseItem({
       </CollapsibleTrigger>
       <CollapsibleContent>
         <SidebarMenuSub className="mr-0 pr-0">
+          {!course.quizzesEnabled && (
+            <SidebarMenuSubItem>
+              <SidebarMenuSubButton
+                size="sm"
+                className="h-7 text-sidebar-muted hover:text-sidebar-accent-foreground [&>svg]:text-sidebar-muted"
+                render={
+                  <Link
+                    href={courseSettingsHref(course.id)}
+                    onClick={() => setOpenMobile(false)}
+                  />
+                }
+              >
+                <ToggleLeftIcon aria-hidden />
+                <span>Quizzes are off: manage</span>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+          )}
           {course.lectures.map((lecture) => {
             const active = lecture.tumStreamId === activeLectureId;
             return (

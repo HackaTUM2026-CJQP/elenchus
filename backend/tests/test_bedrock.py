@@ -46,29 +46,31 @@ from app.services.transcription.base import TranscriptSegment
 
 HAIKU = "eu.anthropic.claude-haiku-5-5"
 NOVA = "eu.amazon.nova-pro-v1:0"
-LECTURE = LectureInfo(76593, "Loss Functions", "Introduction to Deep Learning", "en")
+LECTURE = LectureInfo(
+    55140, "W10U05 Regular expressions", "Introduction to Programming", "en"
+)
 SEGMENTS = [
     TranscriptSegment(1550.0, 1556.0, "Welcome back."),
-    TranscriptSegment(1600.0, 1610.0, "The L2 loss squares each difference."),
-    TranscriptSegment(1700.0, 1712.0, "The L1 loss takes the absolute difference."),
+    TranscriptSegment(1600.0, 1610.0, "The star repeats the previous token."),
+    TranscriptSegment(1700.0, 1712.0, "The plus needs at least one match."),
 ]
 
 
 def _question(**overrides: Any) -> dict[str, Any]:
     question = {
-        "question_text": "Why does the L2 loss punish large errors more than L1?",
+        "question_text": "Why does a* match the empty string but a+ not?",
         "options": [
-            "It squares each difference",
-            "It takes absolute values",
-            "It ignores outliers",
-            "It averages the labels",
+            "It allows zero repetitions",
+            "It escapes the letter",
+            "It anchors the match",
+            "It matches any character",
         ],
         "correct_option_index": 0,
-        "explanation": "Squaring makes large differences grow quadratically.",
+        "explanation": "The star allows zero repetitions, the plus at least one.",
         "covered_start_sec": 1600.0,
         "covered_end_sec": 1712.0,
         "answer_timestamp_sec": 1600.0,
-        "topic_tag": "L1 vs L2 loss",
+        "topic_tag": "star vs plus",
         "importance_score": 8,
     }
     question.update(overrides)
@@ -83,7 +85,7 @@ def _chunk(**overrides: Any) -> ChunkContext:
         "is_first_chunk": True,
         "is_last_chunk": False,
         "segments": SEGMENTS,
-        "slides": [SlideNote(1612.0, "### Regression Losses\n- L2, L1")],
+        "slides": [SlideNote(1612.0, "### Quantifiers\n- *, +")],
         "silences": [Silence(1535.0, 1549.0)],
         "uploaded_slides_text": None,
         "min_questions": 2,
@@ -215,7 +217,7 @@ def test_slide_batch_payload_has_text_and_image_blocks_and_no_temperature():
     frames = [Keyframe(1537.0, b"\xff\xd8jpeg-1"), Keyframe(1570.0, b"\xff\xd8jpeg-2")]
     answer = {
         "frames": [
-            {"frame": 1, "is_slide": True, "markdown": "### Loss Functions"},
+            {"frame": 1, "is_slide": True, "markdown": "### Regular Expressions"},
             {"frame": 2, "is_slide": False, "markdown": ""},
         ]
     }
@@ -266,7 +268,7 @@ def test_slide_batch_payload_has_text_and_image_blocks_and_no_temperature():
     with stubber:
         notes = _provider(client).describe_slides(frames, "en")
     stubber.assert_no_pending_responses()
-    assert notes == [SlideNote(1537.0, "### Loss Functions")]
+    assert notes == [SlideNote(1537.0, "### Regular Expressions")]
     assert client.meta.region_name == "eu-central-1"
 
 
@@ -283,7 +285,7 @@ def test_nova_fallback_payload_gets_a_temperature():
         "questions": [
             _question(),
             _question(
-                question_text="What does the L1 loss sum up?",
+                question_text="What does the plus quantifier require?",
                 answer_timestamp_sec=1700.0,
                 correct_option_index=1,
                 options=[
@@ -416,7 +418,7 @@ def test_plan_drops_invalid_items_when_enough_valid_ones_remain():
             _question(question_text="Index out of range?", correct_option_index=4),
             _question(question_text="Outside the chunk?", answer_timestamp_sec=5000.0),
             _question(
-                question_text="What does L1 measure?",
+                question_text="What does the plus quantifier mean?",
                 options=[
                     "A) Absolute error",
                     "B) Squared error",
@@ -436,8 +438,8 @@ def test_plan_drops_invalid_items_when_enough_valid_ones_remain():
     assert [slot.timestamp_sec for slot in plan.break_slots] == [1712.0]
     assert plan.break_slots[0].quality_score == 0.9
     assert [q.question_text for q in plan.questions] == [
-        "Why does the L2 loss punish large errors more than L1?",
-        "What does L1 measure?",
+        "Why does a* match the empty string but a+ not?",
+        "What does the plus quantifier mean?",
     ]
     second = plan.questions[1]
     assert second.options[second.correct_option_index] == "Absolute error"
@@ -567,8 +569,8 @@ def test_plan_prompt_contains_transcript_slides_silences_and_language():
         )
     )
     prompt = client.calls[0]["messages"][0]["content"][0]["text"]
-    assert "[1600.0-1610.0] The L2 loss squares each difference." in prompt
-    assert "### Regression Losses" in prompt
+    assert "[1600.0-1610.0] The star repeats the previous token." in prompt
+    assert "### Quantifiers" in prompt
     assert "1535.0-1549.0" in prompt
     assert "in German" in prompt
     assert "- Old?" in prompt
@@ -697,7 +699,7 @@ def test_one_failed_slide_batch_is_skipped():
 def test_rephrase_moves_the_correct_answer_away_from_its_old_position():
     original = QuestionToRephrase(
         question_id=uuid4(),
-        question_text="Why does L2 punish outliers?",
+        question_text="Why does a* match an empty string?",
         options=[
             "Squares errors",
             "Absolute errors",
@@ -706,48 +708,48 @@ def test_rephrase_moves_the_correct_answer_away_from_its_old_position():
         ],
         correct_option_index=0,
         explanation="Squares.",
-        topic_tag="L2 loss",
+        topic_tag="star quantifier",
         answer_timestamp_sec=1600.0,
     )
     answer = {
-        "question_text": "A prediction is off by 4. Which loss adds 16 for it?",
-        "options": ["The L2 loss", "The L1 loss", "Hinge loss", "Zero-one loss"],
+        "question_text": "Which quantifier also matches zero repetitions?",
+        "options": ["The star", "The plus", "The dot", "The caret"],
         "correct_option_index": 0,  # the model ignored the requested position
-        "explanation": "4 squared is 16.",
+        "explanation": "Only the star allows zero repetitions.",
     }
     client = FakeClient(_answer(answer))
 
     rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
 
     assert rephrased.correct_option_index != original.correct_option_index
-    assert rephrased.options[rephrased.correct_option_index] == "The L2 loss"
+    assert rephrased.options[rephrased.correct_option_index] == "The star"
     assert sorted(rephrased.options) == sorted(answer["options"])
     prompt = client.calls[0]["messages"][0]["content"][0]["text"]
-    assert "Why does L2 punish outliers?" in prompt
+    assert "Why does a* match an empty string?" in prompt
     assert "Correct: A) Squares errors" in prompt
 
 
 def test_rephrase_repeating_the_original_triggers_a_repair():
     original = QuestionToRephrase(
         question_id=uuid4(),
-        question_text="What is L1?",
+        question_text="What is the plus?",
         options=["Abs", "Square", "Cube", "Log"],
         correct_option_index=1,
         explanation="",
-        topic_tag="L1",
+        topic_tag="plus quantifier",
         answer_timestamp_sec=1700.0,
-        previous_rephrasings=("Which loss uses absolute values?",),
+        previous_rephrasings=("Which quantifier needs one match?",),
     )
     same = {
-        "question_text": "What is L1?",
+        "question_text": "What is the plus?",
         "options": ["a", "b", "c", "d"],
         "correct_option_index": 0,
     }
     fresh = {
-        "question_text": "Which formula defines the L1 loss?",
-        "options": ["Sum of |y - f(x)|", "Sum of squares", "Max error", "Mean label"],
+        "question_text": "Which pattern matches one or more a?",
+        "options": ["a+", "a*", "a?", "[^a]"],
         "correct_option_index": 0,
-        "explanation": "L1 sums absolute differences.",
+        "explanation": "The plus needs at least one a.",
     }
     client = FakeClient(_answer(same), _answer(fresh))
     rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
@@ -767,7 +769,7 @@ def test_weak_spot_questions_respect_count_window_and_seen_questions():
     }
     client = FakeClient(_answer(answer))
     context = _lecture_context(
-        focus_topics=("L1 vs L2 loss",), avoid_questions=("Seen before?",)
+        focus_topics=("star vs plus",), avoid_questions=("Seen before?",)
     )
 
     drafts = _provider(client).weak_spot_questions(context, 3, "en")
@@ -778,28 +780,28 @@ def test_weak_spot_questions_respect_count_window_and_seen_questions():
         "Fourth valid?",
     ]
     prompt = client.calls[0]["messages"][0]["content"][0]["text"]
-    assert "The student struggled with: L1 vs L2 loss." in prompt
+    assert "The student struggled with: star vs plus." in prompt
     assert "- Seen before?" in prompt
 
 
 def test_explain_sends_context_frame_and_history_in_the_users_language():
-    client = FakeClient(_response("Die L2-Verlustfunktion quadriert Fehler."))
+    client = FakeClient(_response("Der Stern wiederholt das vorige Zeichen."))
     frame = FrameImage(data=b"\x89PNG\r\n\x1a\nfake", format="png")
     history = [
-        ChatMessage("assistant", "The lecturer compared L1 and L2."),
+        ChatMessage("assistant", "The lecturer compared star and plus."),
         ChatMessage("user", "Warum quadriert man?"),
     ]
 
     reply = _provider(client).explain(_lecture_context(), history, frame, "de")
 
-    assert reply == "Die L2-Verlustfunktion quadriert Fehler."
+    assert reply == "Der Stern wiederholt das vorige Zeichen."
     request = client.calls[0]
     assert "German" in request["system"][0]["text"]
     assert "temperature" not in request["inferenceConfig"]
     messages = request["messages"]
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]
     first = messages[0]["content"]
-    assert "[1600.0-1610.0] The L2 loss squares each difference." in first[0]["text"]
+    assert "[1600.0-1610.0] The star repeats the previous token." in first[0]["text"]
     assert first[1] == {"image": {"format": "png", "source": {"bytes": frame.data}}}
     assert first[2]["text"] == bedrock.prompts.explain_initial_request()
     assert messages[2]["content"] == [{"text": "Warum quadriert man?"}]
@@ -891,6 +893,6 @@ def test_correct_answers_are_spread_over_all_positions():
     for question in plan.questions:
         assert (
             question.options[question.correct_option_index]
-            == "It squares each difference"
+            == "It allows zero repetitions"
         )
         assert sorted(question.options) == sorted(_question()["options"])

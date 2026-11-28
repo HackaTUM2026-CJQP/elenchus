@@ -13,6 +13,8 @@ export type NavCourse = {
   id: number;
   name: string;
   term: string | null;
+  /** The lecturer enabled quizzes: students see them, recordings are processed. */
+  quizzesEnabled: boolean;
   lectures: NavLecture[];
 };
 
@@ -29,6 +31,7 @@ export function buildCourseNav(lectures: LectureSummary[]): NavCourse[] {
         id: lecture.course.id,
         name: lecture.course.name,
         term: formatTerm(lecture.course),
+        quizzesEnabled: lecture.course.allowed_for_processing,
         lectures: [],
       };
       courses.set(lecture.course.id, course);
@@ -41,6 +44,11 @@ export function buildCourseNav(lectures: LectureSummary[]): NavCourse[] {
     });
   }
   return [...courses.values()];
+}
+
+/** Where a course's quiz switch is: its row on the courses page. */
+export function courseSettingsHref(courseId: number): string {
+  return `/courses#course-${courseId}`;
 }
 
 /** The lecture ID in `/lectures/<id>`, or null on any other page. */

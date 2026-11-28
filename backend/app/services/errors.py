@@ -23,6 +23,20 @@ class BadRequestError(ServiceError):
     status_code = status.HTTP_400_BAD_REQUEST
 
 
+class CourseNotEnabledError(ServiceError):
+    """The course's lecturer hasn't allowed us to process its recordings
+    (`courses.allowed_for_processing`)."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+
+
+def course_not_enabled(course_name: str) -> CourseNotEnabledError:
+    return CourseNotEnabledError(
+        f"Quizzes are not enabled for the course {course_name}. Its lecturer can "
+        "turn them on in the dashboard."
+    )
+
+
 class NotFoundError(ServiceError):
     status_code = status.HTTP_404_NOT_FOUND
 
