@@ -1,4 +1,4 @@
-# TUM Live Active Recall
+# Elenchus
 
 A browser extension for [TUM Live](https://live.rbg.tum.de) lecture recordings. It pauses the video three or four times per lecture at natural moments (a topic change, never mid-sentence) and asks a short block of quiz questions, so students check that they understood the material. A FastAPI backend turns a recording into a transcript, slide notes, pause points and questions with AWS (Amazon Transcribe or local faster-whisper, Amazon Bedrock); lecturers review the questions and see where students struggle in a Next.js dashboard.
 
