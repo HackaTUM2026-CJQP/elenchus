@@ -12,14 +12,22 @@ and questions, rephrasing, weak-spot practice and explanations.
   failing request first.
 - Claude models get no `temperature` (deprecated for Claude Haiku 5.5;
   their defaults suit these tasks); Nova gets a task-specific one.
-- Only `text` content blocks are joined into the answer; `reasoningContent`
-  and other blocks are ignored.
-- JSON answers: fences stripped, the JSON object found, every item validated
-  with the Pydantic output models plus bounds checks. Invalid items are
-  dropped; when too few valid ones remain, one repair retry feeds the
-  problems back to the model, and the better of both answers wins.
+- Structured answers (everything but explanations) follow a JSON schema
+  built from the task's Pydantic output model (`output_schema.py`). Claude
+  gets it as native structured output (`outputConfig`): the schema is
+  enforced while decoding and the answer is a JSON text. Nova Pro has no
+  structured output, so it gets the schema as a tool's `inputSchema` and
+  `toolChoice` forcing the call; the answer is the tool input. Neither
+  schema can say everything (four distinct options, times inside the chunk,
+  no repeated questions), so every item is still validated with the Pydantic
+  output models plus bounds checks. Invalid items are dropped; when too few
+  valid ones remain, one repair retry feeds the problems back to the model,
+  and the better of both answers wins.
+- Explanations are free text: only `text` content blocks are joined into the
+  answer; `reasoningContent` and other blocks are ignored.
 """
 
+import json
 import logging
 import random
 import re
@@ -46,13 +54,16 @@ from app.services.ai.base import (
     ChunkContext,
     ChunkPlan,
     FrameImage,
+    FrameNoteDraft,
+    FrameNotes,
     LectureContext,
     QuestionDraft,
+    QuestionList,
     QuestionToRephrase,
     RephrasedQuestion,
     SlideNote,
 )
-from app.services.ai.json_utils import JsonExtractionError, extract_json_object
+from app.services.ai.output_schema import output_schema
 from app.services.media import shrink_image
 from app.services.media_base import Keyframe, MediaError
 from app.services.redaction import redact
@@ -122,9 +133,21 @@ _ARN_RE = re.compile(r"arn:aws[\w-]*:[^\s\"',]*")
 _ACCOUNT_RE = re.compile(r"\b\d{12}\b")
 
 
+def _is_claude(model_id: str) -> bool:
+    return "anthropic." in model_id.lower()
+
+
 def accepts_temperature(model_id: str) -> bool:
     """Claude models (Haiku 5.5 deprecates it) get no temperature."""
-    return "anthropic." not in model_id.lower()
+    return not _is_claude(model_id)
+
+
+def supports_native_output(model_id: str) -> bool:
+    """Claude on Bedrock supports native structured output (`outputConfig`);
+    Nova v1 doesn't and is forced to call a tool with the schema instead.
+    (Claude's strict tool use was tried too: Haiku 5.5 then sometimes filled
+    the plan with a placeholder and no questions.)"""
+    return _is_claude(model_id)
 
 
 def join_text_blocks(content: Any) -> str:
@@ -141,14 +164,48 @@ def join_text_blocks(content: Any) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class StructuredOutput:
+    """A structured task's answer format: the schema's (or tool's) name and
+    description, and the Pydantic model the schema is built from."""
+
+    name: str
+    description: str
+    model: type[BaseModel]
+
+
+SLIDE_NOTES = StructuredOutput("slide_notes", "Notes for every frame.", FrameNotes)
+CHUNK_PLAN = StructuredOutput(
+    "chunk_plan",
+    "Break slots and quiz questions for this part of the lecture.",
+    ChunkPlan,
+)
+REPHRASED_QUESTION = StructuredOutput(
+    "rephrased_question", "The rephrased question.", RephrasedQuestion
+)
+PRACTICE_QUESTIONS = StructuredOutput(
+    "practice_questions", "The practice questions.", QuestionList
+)
+
+
+@dataclass(frozen=True, slots=True)
 class Reply:
     text: str
     model_id: str
     stop_reason: str | None
+    content: tuple[dict[str, Any], ...] = ()
+    """The answer's content blocks, as returned."""
 
     @property
     def truncated(self) -> bool:
         return self.stop_reason == "max_tokens"
+
+    def tool_call(self, name: str) -> dict[str, Any] | None:
+        """The first call of tool `name` (its `toolUse` block), if any."""
+        for block in self.content:
+            use = block.get("toolUse")
+            if isinstance(use, dict) and use.get("name") == name:
+                return use
+        return None
 
 
 @dataclass(slots=True)
@@ -237,10 +294,11 @@ class BedrockAIProvider(AIProvider):
         return sorted(notes, key=lambda note: note.timestamp_sec)
 
     def plan_chunk(self, context: ChunkContext) -> ChunkPlan:
-        return self._ask_json(
+        return self._ask_structured(
             task="break slots and questions",
             system=prompts.plan_system(context.language),
             content=[{"text": prompts.plan_prompt(context)}],
+            output=CHUNK_PLAN,
             parse=lambda data: parse_chunk_plan(data, context),
             max_tokens=MAX_TOKENS_PLAN,
             temperature=TEMPERATURE_PLAN,
@@ -256,10 +314,11 @@ class BedrockAIProvider(AIProvider):
         lecture = context.lecture
         if lecture.language != language:
             context = _with_language(context, language)
-        return self._ask_json(
+        return self._ask_structured(
             task="rephrased question",
             system=prompts.rephrase_system(language),
             content=[{"text": prompts.rephrase_prompt(question, context, target)}],
+            output=REPHRASED_QUESTION,
             parse=lambda data: parse_rephrased(data, question, target),
             max_tokens=MAX_TOKENS_REPHRASE,
             temperature=TEMPERATURE_REPHRASE,
@@ -271,10 +330,11 @@ class BedrockAIProvider(AIProvider):
         if context.lecture.language != language:
             context = _with_language(context, language)
         count = max(1, count)
-        return self._ask_json(
+        return self._ask_structured(
             task="practice questions",
             system=prompts.weak_spot_system(language),
             content=[{"text": prompts.weak_spot_prompt(context, count)}],
+            output=PRACTICE_QUESTIONS,
             parse=lambda data: parse_weak_spot_questions(data, context, count),
             max_tokens=MAX_TOKENS_WEAK_SPOTS,
             temperature=TEMPERATURE_WEAK_SPOTS,
@@ -321,23 +381,25 @@ class BedrockAIProvider(AIProvider):
                 {"image": {"format": "jpeg", "source": {"bytes": frame.jpeg}}}
             )
         content.append({"text": prompts.slides_instructions(len(batch))})
-        return self._ask_json(
+        return self._ask_structured(
             task="slide notes",
             system=prompts.slides_system(language),
             content=content,
+            output=SLIDE_NOTES,
             parse=lambda data: parse_slide_notes(data, batch),
             max_tokens=MAX_TOKENS_SLIDES,
             temperature=TEMPERATURE_SLIDES,
         )
 
-    # JSON tasks with one repair retry
+    # Structured tasks with one repair retry
 
-    def _ask_json[T](
+    def _ask_structured[T](
         self,
         *,
         task: str,
         system: str,
         content: list[dict[str, Any]],
+        output: StructuredOutput,
         parse: Callable[[dict[str, Any]], Parsed[T]],
         max_tokens: int,
         temperature: float,
@@ -349,8 +411,9 @@ class BedrockAIProvider(AIProvider):
             messages=messages,
             max_tokens=max_tokens,
             temperature=temperature,
+            output=output,
         )
-        first, problems = _evaluate(reply, parse)
+        first, problems = _evaluate(reply, output, parse)
         if first is not None and first.acceptable:
             if first.problems:
                 logger.info("Bedrock %s: dropped %s", task, "; ".join(first.problems))
@@ -364,14 +427,9 @@ class BedrockAIProvider(AIProvider):
         )
         repair = [
             *messages,
-            {
-                "role": "assistant",
-                "content": [{"text": reply.text or "(empty answer)"}],
-            },
-            {
-                "role": "user",
-                "content": [{"text": prompts.repair_prompt(problems, reply.truncated)}],
-            },
+            *repair_turns(
+                reply, output, prompts.repair_prompt(problems, reply.truncated)
+            ),
         ]
         try:
             retry = self._converse(
@@ -380,13 +438,14 @@ class BedrockAIProvider(AIProvider):
                 messages=repair,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                output=output,
                 prefer=reply.model_id,
             )
         except AIProviderError:
             if first is not None and first.usable:
                 return first.value
             raise
-        second, second_problems = _evaluate(retry, parse)
+        second, second_problems = _evaluate(retry, output, parse)
         if second is not None and second.acceptable:
             return second.value
         candidates = [p for p in (first, second) if p is not None and p.usable]
@@ -414,15 +473,17 @@ class BedrockAIProvider(AIProvider):
         messages: list[dict[str, Any]],
         max_tokens: int,
         temperature: float | None,
+        output: StructuredOutput | None = None,
         prefer: str | None = None,
     ) -> Reply:
         models = self._model_order(prefer)
         last_error: Exception | None = None
         for position, model_id in enumerate(models):
+            request = build_request(
+                model_id, system, messages, max_tokens, temperature, output
+            )
             try:
-                return self._converse_one(
-                    model_id, task, system, messages, max_tokens, temperature
-                )
+                return self._converse_one(model_id, task, request)
             except ClientError as error:
                 last_error = error
                 code = _error_code(error)
@@ -445,16 +506,7 @@ class BedrockAIProvider(AIProvider):
             f"{_describe_error(last_error)}."
         )
 
-    def _converse_one(
-        self,
-        model_id: str,
-        task: str,
-        system: str,
-        messages: list[dict[str, Any]],
-        max_tokens: int,
-        temperature: float | None,
-    ) -> Reply:
-        request = build_request(model_id, system, messages, max_tokens, temperature)
+    def _converse_one(self, model_id: str, task: str, request: dict[str, Any]) -> Reply:
         attempt = 1
         while True:
             started = self._clock()
@@ -478,10 +530,17 @@ class BedrockAIProvider(AIProvider):
                 attempt += 1
         output = response.get("output", {})
         message = output.get("message", {}) if isinstance(output, dict) else {}
+        content = message.get("content")
+        blocks = (
+            [b for b in content if isinstance(b, dict)]
+            if isinstance(content, list)
+            else []
+        )
         reply = Reply(
-            text=join_text_blocks(message.get("content")),
+            text=join_text_blocks(blocks),
             model_id=model_id,
             stop_reason=response.get("stopReason"),
+            content=tuple(blocks),
         )
         usage = response.get("usage", {})
         logger.info(
@@ -537,17 +596,93 @@ def build_request(
     messages: list[dict[str, Any]],
     max_tokens: int,
     temperature: float | None,
+    output: StructuredOutput | None = None,
 ) -> dict[str, Any]:
     """The `converse` keyword arguments."""
     inference: dict[str, Any] = {"maxTokens": max_tokens}
     if temperature is not None and accepts_temperature(model_id):
         inference["temperature"] = temperature
-    return {
+    request: dict[str, Any] = {
         "modelId": model_id,
         "system": [{"text": system}],
         "messages": messages,
         "inferenceConfig": inference,
     }
+    if output is not None and supports_native_output(model_id):
+        request["outputConfig"] = native_output_config(output)
+    elif output is not None:
+        request["toolConfig"] = tool_config(output)
+    return request
+
+
+def native_output_config(output: StructuredOutput) -> dict[str, Any]:
+    """Native structured output: the answer is JSON text matching the schema."""
+    return {
+        "textFormat": {
+            "type": "json_schema",
+            "structure": {
+                "jsonSchema": {
+                    "schema": json.dumps(output_schema(output.model, strict=True)),
+                    "name": output.name,
+                    "description": output.description,
+                }
+            },
+        }
+    }
+
+
+def tool_config(output: StructuredOutput) -> dict[str, Any]:
+    """For models without structured output: one tool with the schema as its
+    input, and `toolChoice` forcing the model to call it."""
+    spec = {
+        "name": output.name,
+        "description": output.description,
+        "inputSchema": {"json": output_schema(output.model, strict=False)},
+    }
+    return {
+        "tools": [{"toolSpec": spec}],
+        "toolChoice": {"tool": {"name": output.name}},
+    }
+
+
+def structured_answer(reply: Reply, output: StructuredOutput) -> dict[str, Any]:
+    """The answer object: the JSON text of native structured output, or the
+    input of the forced tool call."""
+    if not supports_native_output(reply.model_id):
+        call = reply.tool_call(output.name)
+        if call is None:
+            raise _Unusable(f"the answer did not call the {output.name} tool")
+        if not isinstance(call.get("input"), dict):
+            raise _Unusable(f"the {output.name} tool input is not an object")
+        return call["input"]
+    try:
+        answer = json.loads(reply.text)
+    except json.JSONDecodeError as error:
+        # Only a cut-off or refused answer: the schema is enforced otherwise.
+        raise _Unusable(
+            f"the answer is not valid JSON ({error.msg} at character {error.pos})"
+        ) from None
+    if not isinstance(answer, dict):
+        raise _Unusable("the answer is not a JSON object")
+    return answer
+
+
+def repair_turns(
+    reply: Reply, output: StructuredOutput, feedback: str
+) -> list[dict[str, Any]]:
+    """The failed answer and the feedback on it, as plain text turns, so the
+    repair can go to either model (a tool call in the history would need a
+    tool config, which the request for native output doesn't have)."""
+    call = reply.tool_call(output.name)
+    text = (
+        json.dumps(call.get("input"), ensure_ascii=False)
+        if call is not None
+        else reply.text
+    )
+    return [
+        {"role": "assistant", "content": [{"text": text or "(empty answer)"}]},
+        {"role": "user", "content": [{"text": feedback}]},
+    ]
 
 
 def build_conversation(
@@ -587,17 +722,15 @@ def _with_language(context: LectureContext, language: Language) -> LectureContex
 
 
 def _evaluate[T](
-    reply: Reply, parse: Callable[[dict[str, Any]], Parsed[T]]
+    reply: Reply,
+    output: StructuredOutput,
+    parse: Callable[[dict[str, Any]], Parsed[T]],
 ) -> tuple[Parsed[T] | None, list[str]]:
     """The parsed answer (or None) and the problems to report back."""
     try:
-        parsed = parse(extract_json_object(reply.text))
-    except (JsonExtractionError, _Unusable, ValidationError) as error:
-        problem = (
-            _short_validation(error)
-            if isinstance(error, ValidationError)
-            else str(error)
-        )
+        parsed = parse(structured_answer(reply, output))
+    except _Unusable as error:
+        problem = str(error)
         if reply.truncated:
             problem += " (the answer was cut off at the token limit)"
         return None, [problem]
@@ -853,34 +986,24 @@ def _move_correct_option(question: RephrasedQuestion, target: int) -> RephrasedQ
 def parse_slide_notes(
     data: dict[str, Any], batch: Sequence[Keyframe]
 ) -> Parsed[list[SlideNote]]:
-    items = data.get("frames", data.get("slides"))
-    if not isinstance(items, list):
-        raise _Unusable('"frames" must be a list')
     notes: dict[int, SlideNote] = {}
     problems = []
-    for position, item in enumerate(items):
-        if not isinstance(item, dict):
-            problems.append(f"frames[{position}]: expected an object")
+    for position, item in enumerate(_list_field(data, "frames", required=True)):
+        label = f"frames[{position}]"
+        draft, problem = _validate(FrameNoteDraft, item, label)
+        if draft is None:
+            problems.append(problem or label)
             continue
-        number = item.get("frame")
-        if isinstance(number, str) and number.strip().isdigit():
-            number = int(number)
-        if (
-            not isinstance(number, int)
-            or isinstance(number, bool)
-            or not 1 <= number <= len(batch)
-        ):
-            problems.append(f"frames[{position}]: frame must be 1..{len(batch)}")
+        if draft.frame > len(batch):
+            problems.append(f"{label}: frame must be 1..{len(batch)}")
             continue
-        markdown = item.get("markdown")
-        is_slide = item.get("is_slide", True)
-        if is_slide is False or not isinstance(markdown, str) or not markdown.strip():
+        if not draft.is_slide or not draft.markdown:
             continue
         notes.setdefault(
-            number,
+            draft.frame,
             SlideNote(
-                timestamp_sec=batch[number - 1].timestamp_sec,
-                markdown=markdown.strip()[:MAX_SLIDE_NOTE_CHARS],
+                timestamp_sec=batch[draft.frame - 1].timestamp_sec,
+                markdown=draft.markdown[:MAX_SLIDE_NOTE_CHARS],
             ),
         )
     return Parsed(

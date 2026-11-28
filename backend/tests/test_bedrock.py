@@ -1,8 +1,10 @@
 """BedrockAIProvider against a stubbed bedrock-runtime client (botocore
-Stubber validates our converse payloads against the real API model) and a
-scripted fake client for multi-call flows: text and image blocks, no
-temperature for Claude Haiku 5.5, text-block joining, JSON repair retry,
-dropping invalid items, model fallback and throttling backoff."""
+Stubber validates our converse payloads and its responses against the real
+API model) and a scripted fake client for multi-call flows: text and image
+blocks, no temperature for Claude Haiku 5.5, schemas from the Pydantic
+output models (native structured output for Claude, a forced tool call for
+Nova), text-block joining, the repair retry, dropping invalid items, model
+fallback and throttling backoff."""
 
 import json
 import threading
@@ -20,10 +22,14 @@ from app.services.ai.base import (
     AIProviderError,
     ChatMessage,
     ChunkContext,
+    ChunkPlan,
     FrameImage,
+    FrameNotes,
     LectureContext,
     LectureInfo,
+    QuestionList,
     QuestionToRephrase,
+    RephrasedQuestion,
     SlideNote,
 )
 from app.services.ai.bedrock import (
@@ -31,8 +37,9 @@ from app.services.ai.bedrock import (
     accepts_temperature,
     build_conversation,
     join_text_blocks,
+    supports_native_output,
 )
-from app.services.ai.json_utils import JsonExtractionError, extract_json_object
+from app.services.ai.output_schema import output_schema
 from app.services.media_base import Keyframe
 from app.services.timeline import Silence
 from app.services.transcription.base import TranscriptSegment
@@ -99,23 +106,61 @@ def _lecture_context(**overrides: Any) -> LectureContext:
     return LectureContext(**values)
 
 
-def _response(text: str, *, reasoning: bool = False, stop: str = "end_turn") -> dict:
-    content: list[dict[str, Any]] = []
-    if reasoning:
-        content.append(
-            {
-                "reasoningContent": {
-                    "reasoningText": {"text": "Let me think {", "signature": "x"}
-                }
-            }
-        )
-    content.append({"text": text})
+REASONING = {
+    "reasoningContent": {"reasoningText": {"text": "Let me think {", "signature": "x"}}
+}
+
+
+def _converse_response(content: list[dict[str, Any]], stop: str) -> dict:
     return {
         "output": {"message": {"role": "assistant", "content": content}},
         "stopReason": stop,
         "usage": {"inputTokens": 10, "outputTokens": 20, "totalTokens": 30},
         "metrics": {"latencyMs": 100},
     }
+
+
+def _response(text: str) -> dict:
+    """A converse response with a text answer."""
+    return _converse_response([{"text": text}], "end_turn")
+
+
+def _tool_response(
+    answer: dict[str, Any],
+    *,
+    name: str,
+    stop: str = "tool_use",
+    extra: list[dict[str, Any]] | None = None,
+) -> dict:
+    """A converse response that calls tool `name` with `answer`, after the
+    `extra` blocks."""
+    use = {"toolUse": {"toolUseId": "tooluse_1", "name": name, "input": answer}}
+    return _converse_response([*(extra or []), use], stop)
+
+
+def _answer(
+    answer: dict[str, Any],
+    *,
+    stop: str | None = None,
+    extra: list[dict[str, Any]] | None = None,
+) -> Callable[[dict], dict]:
+    """A FakeClient entry answering in the format the request asks for: JSON
+    text for native structured output (Claude), a call of the forced tool
+    (Nova)."""
+
+    def respond(request: dict[str, Any]) -> dict:
+        if "outputConfig" in request:
+            text = {"text": json.dumps(answer)}
+            return _converse_response([*(extra or []), text], stop or "end_turn")
+        name = request["toolConfig"]["toolChoice"]["tool"]["name"]
+        return _tool_response(answer, name=name, stop=stop or "tool_use", extra=extra)
+
+    return respond
+
+
+def _feedback(request: dict[str, Any]) -> str:
+    """The repair feedback: the request's last (user) message."""
+    return request["messages"][-1]["content"][0]["text"]
 
 
 def _client_error(code: str, message: str = "error") -> ClientError:
@@ -142,10 +187,12 @@ class FakeClient:
         return entry
 
 
-def _provider(client: Any, sleeps: list[float] | None = None) -> BedrockAIProvider:
+def _provider(
+    client: Any, sleeps: list[float] | None = None, models: tuple[str, ...] = ()
+) -> BedrockAIProvider:
     return BedrockAIProvider(
         client=client,
-        model_ids=(HAIKU, NOVA),
+        model_ids=models or (HAIKU, NOVA),
         sleep=(sleeps if sleeps is not None else []).append,
     )
 
@@ -198,9 +245,23 @@ def test_slide_batch_payload_has_text_and_image_blocks_and_no_temperature():
             }
         ],
         "inferenceConfig": {"maxTokens": bedrock.MAX_TOKENS_SLIDES},
+        "outputConfig": {
+            "textFormat": {
+                "type": "json_schema",
+                "structure": {
+                    "jsonSchema": {
+                        "schema": json.dumps(output_schema(FrameNotes, strict=True)),
+                        "name": "slide_notes",
+                        "description": bedrock.SLIDE_NOTES.description,
+                    }
+                },
+            }
+        },
     }
     stubber.add_response(
-        "converse", _response(json.dumps(answer), reasoning=True), expected
+        "converse",
+        _converse_response([REASONING, {"text": json.dumps(answer)}], "end_turn"),
+        expected,
     )
     with stubber:
         notes = _provider(client).describe_slides(frames, "en")
@@ -235,10 +296,9 @@ def test_nova_fallback_payload_gets_a_temperature():
         ],
     }
 
-    def check_nova(request: dict[str, Any]) -> None:
-        assert request["inferenceConfig"]["temperature"] == bedrock.TEMPERATURE_PLAN
-
-    stubber.add_response("converse", _response(json.dumps(answer)))
+    stubber.add_response(
+        "converse", _tool_response(answer, name=bedrock.CHUNK_PLAN.name)
+    )
     calls: list[dict[str, Any]] = []
     client.meta.events.register(
         "provide-client-params.bedrock-runtime.Converse",
@@ -249,7 +309,15 @@ def test_nova_fallback_payload_gets_a_temperature():
     stubber.assert_no_pending_responses()
     assert [call["modelId"] for call in calls] == [HAIKU, NOVA]
     assert "temperature" not in calls[0]["inferenceConfig"]
-    check_nova(calls[1])
+    assert calls[1]["inferenceConfig"]["temperature"] == bedrock.TEMPERATURE_PLAN
+    # Claude gets native structured output, Nova a tool it must call.
+    haiku_format = calls[0]["outputConfig"]["textFormat"]["structure"]["jsonSchema"]
+    assert json.loads(haiku_format["schema"]) == output_schema(ChunkPlan, strict=True)
+    assert "toolConfig" not in calls[0]
+    assert "outputConfig" not in calls[1]
+    assert calls[1]["toolConfig"]["toolChoice"] == {"tool": {"name": "chunk_plan"}}
+    nova_spec = calls[1]["toolConfig"]["tools"][0]["toolSpec"]
+    assert nova_spec["inputSchema"]["json"] == output_schema(ChunkPlan, strict=False)
     assert len(plan.questions) == 2
 
 
@@ -259,7 +327,61 @@ def test_default_client_is_bedrock_runtime_in_eu_central_1():
     assert provider._client.meta.region_name == "eu-central-1"
 
 
-# Text blocks and JSON
+# Tool schemas and text blocks
+
+
+def _schema_nodes(node: Any) -> list[dict[str, Any]]:
+    if isinstance(node, list):
+        return [found for child in node for found in _schema_nodes(child)]
+    if not isinstance(node, dict):
+        return []
+    children = [*node.get("properties", {}).values(), node.get("items")]
+    return [node, *_schema_nodes([c for c in children if c is not None])]
+
+
+@pytest.mark.parametrize(
+    "model", [ChunkPlan, QuestionList, RephrasedQuestion, FrameNotes]
+)
+def test_schemas_fit_claude_structured_output_and_nova_tools(model: Any):
+    strict = output_schema(model, strict=True)
+    loose = output_schema(model, strict=False)
+    # Nova allows only these keys at the top level.
+    assert set(loose) == {"type", "properties", "required"}
+    assert set(strict) == {"type", "properties", "required", "additionalProperties"}
+    unsupported = {"$ref", "$defs", "title", "default", "anyOf", "minimum"}
+    unsupported |= {"maximum", "minLength", "maxLength", "minItems", "maxItems"}
+    for schema, is_strict in ((strict, True), (loose, False)):
+        for node in _schema_nodes(schema):
+            assert not unsupported & set(node), node
+            if node.get("type") == "object":
+                assert node["required"] == list(node["properties"])
+                assert ("additionalProperties" in node) is is_strict
+                if is_strict:
+                    assert node["additionalProperties"] is False
+
+
+def test_schema_states_limits_in_words():
+    plan = output_schema(ChunkPlan, strict=True)
+    question = plan["properties"]["questions"]["items"]
+    fields = question["properties"]
+    assert fields["options"] == {
+        "items": {"type": "string"},
+        "type": "array",
+        "description": "exactly 4 items",
+    }
+    assert fields["correct_option_index"]["description"] == "0 to 3"
+    assert fields["topic_tag"]["description"] == "1 to 120 characters"
+    slot = output_schema(ChunkPlan, strict=False)["properties"]["break_slots"]["items"]
+    # `str | None` becomes a plain string.
+    assert slot["properties"]["reason"] == {
+        "type": "string",
+        "description": "at most 300 characters",
+    }
+
+
+def test_native_structured_output_is_only_for_claude():
+    assert supports_native_output(HAIKU)
+    assert not supports_native_output(NOVA)
 
 
 def test_only_text_blocks_are_joined():
@@ -271,21 +393,6 @@ def test_only_text_blocks_are_joined():
     ]
     assert join_text_blocks(content) == '{"a": \n1}'
     assert join_text_blocks(None) == ""
-
-
-def test_extract_json_object_handles_fences_and_prose():
-    assert extract_json_object('```json\n{"a": [1, {"b": 2}]}\n```') == {
-        "a": [1, {"b": 2}]
-    }
-    assert extract_json_object('Here you go:\n{"x": "y {z}"}\nThanks!') == {
-        "x": "y {z}"
-    }
-    with pytest.raises(JsonExtractionError, match="invalid JSON"):
-        extract_json_object('{"a": 1,}')
-    with pytest.raises(JsonExtractionError, match="empty"):
-        extract_json_object("   ")
-    with pytest.raises(JsonExtractionError, match="no JSON object"):
-        extract_json_object("[1, 2]")
 
 
 def test_accepts_temperature():
@@ -321,7 +428,7 @@ def test_plan_drops_invalid_items_when_enough_valid_ones_remain():
             ),
         ],
     }
-    client = FakeClient(_response(f"```json\n{json.dumps(answer)}\n```"))
+    client = FakeClient(_answer(answer))
 
     plan = _provider(client).plan_chunk(_chunk())
 
@@ -344,7 +451,7 @@ def test_plan_drops_invalid_items_when_enough_valid_ones_remain():
     assert second.importance_score == 10
 
 
-def test_plan_repairs_malformed_json_once_with_the_error():
+def test_nova_repair_sends_the_failed_tool_call_back_as_text():
     valid = {
         "questions": [
             _question(),
@@ -352,21 +459,58 @@ def test_plan_repairs_malformed_json_once_with_the_error():
         ]
     }
     client = FakeClient(
-        _response('{"questions": [ {"question_text": "Broken"'),
-        _response(json.dumps(valid)),
+        _answer({"questions": "none"}, extra=[{"text": "Here you go."}]),
+        _answer(valid),
     )
 
-    plan = _provider(client).plan_chunk(_chunk())
+    plan = _provider(client, models=(NOVA,)).plan_chunk(_chunk())
 
     assert len(plan.questions) == 2
     repair = client.calls[1]
-    assert repair["modelId"] == HAIKU
+    assert repair["toolConfig"] == client.calls[0]["toolConfig"]
     messages = repair["messages"]
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]
-    assert messages[1]["content"][0]["text"].startswith('{"questions"')
-    feedback = messages[2]["content"][0]["text"]
-    assert "invalid JSON" in feedback
-    assert "Reply with exactly one JSON object" in feedback
+    # Plain text, so the repair can fall back to Claude (no tool config).
+    assert messages[1]["content"] == [{"text": '{"questions": "none"}'}]
+    feedback = _feedback(repair)
+    assert '"questions" must be a list' in feedback
+    assert "Answer again with the complete, corrected result." in feedback
+
+
+def test_nova_repair_echoes_a_tool_input_that_is_not_an_object():
+    valid = {"questions": [_question(), _question(question_text="Second?")]}
+    stringified = _tool_response('{"questions": []}', name="chunk_plan")  # type: ignore[arg-type]
+    client = FakeClient(stringified, _answer(valid))
+
+    _provider(client, models=(NOVA,)).plan_chunk(_chunk())
+
+    repair = client.calls[1]
+    assert repair["messages"][1]["content"] == [{"text": '"{\\"questions\\": []}"'}]
+    assert "chunk_plan tool input is not an object" in _feedback(repair)
+
+
+def test_slide_frame_numbers_reject_booleans():
+    frames = [Keyframe(10.0, b"\xff\xd8a"), Keyframe(20.0, b"\xff\xd8b")]
+    answer = {
+        "frames": [
+            {"frame": True, "is_slide": True, "markdown": "### Bool"},
+            {"frame": 2, "is_slide": True, "markdown": "### Two"},
+        ]
+    }
+    notes = _provider(FakeClient(_answer(answer))).describe_slides(frames, "en")
+    assert notes == [SlideNote(20.0, "### Two")]
+
+
+def test_nova_repair_after_a_text_answer_instead_of_a_tool_call():
+    valid = {"questions": [_question(), _question(question_text="Second?")]}
+    client = FakeClient(_response("Here are the questions: ..."), _answer(valid))
+
+    plan = _provider(client, models=(NOVA,)).plan_chunk(_chunk())
+
+    assert len(plan.questions) == 2
+    messages = client.calls[1]["messages"]
+    assert messages[1]["content"] == [{"text": "Here are the questions: ..."}]
+    assert "did not call the chunk_plan tool" in _feedback(client.calls[1])
 
 
 def test_plan_repair_feeds_back_validation_problems_and_keeps_best_answer():
@@ -374,11 +518,11 @@ def test_plan_repair_feeds_back_validation_problems_and_keeps_best_answer():
     second = {
         "questions": [_question(question_text="Only bad", correct_option_index=9)]
     }
-    client = FakeClient(_response(json.dumps(first)), _response(json.dumps(second)))
+    client = FakeClient(_answer(first), _answer(second))
 
     plan = _provider(client).plan_chunk(_chunk(min_questions=2))
 
-    feedback = client.calls[1]["messages"][2]["content"][0]["text"]
+    feedback = _feedback(client.calls[1])
     assert "questions[1]: options" in feedback
     assert "only 1 valid question(s)" in feedback
     # Neither answer reached the minimum; the first had one usable question.
@@ -398,18 +542,23 @@ def test_truncated_answer_asks_for_shorter_fields():
             _question(question_text="B?", answer_timestamp_sec=1700.0),
         ]
     }
-    client = FakeClient(
-        _response('{"questions": [', stop="max_tokens"), _response(json.dumps(valid))
-    )
-    _provider(client).plan_chunk(_chunk())
-    assert "cut off" in client.calls[1]["messages"][2]["content"][0]["text"]
+    cut = _converse_response([{"text": '{"questions": [{"question_t'}], "max_tokens")
+    client = FakeClient(cut, _answer(valid))
+
+    plan = _provider(client).plan_chunk(_chunk())
+
+    assert len(plan.questions) == 2
+    repair = client.calls[1]
+    assert repair["outputConfig"] == client.calls[0]["outputConfig"]
+    assert repair["messages"][1]["content"][0]["text"].startswith('{"questions"')
+    feedback = _feedback(repair)
+    assert "not valid JSON" in feedback
+    assert "cut off" in feedback
 
 
 def test_plan_prompt_contains_transcript_slides_silences_and_language():
     client = FakeClient(
-        _response(
-            json.dumps({"questions": [_question(), _question(question_text="B?")]})
-        )
+        _answer({"questions": [_question(), _question(question_text="B?")]})
     )
     _provider(client).plan_chunk(
         _chunk(
@@ -434,7 +583,7 @@ def test_throttling_is_retried_with_backoff_on_the_same_model():
     client = FakeClient(
         _client_error("ThrottlingException"),
         _client_error("ThrottlingException"),
-        _response(json.dumps(valid)),
+        _answer(valid),
     )
     sleeps: list[float] = []
     _provider(client, sleeps).plan_chunk(_chunk())
@@ -447,7 +596,7 @@ def test_exhausted_throttling_falls_back_to_the_second_model():
     valid = {"questions": [_question(), _question(question_text="B?")]}
     client = FakeClient(
         *[_client_error("ThrottlingException")] * bedrock.MAX_ATTEMPTS_PER_MODEL,
-        _response(json.dumps(valid)),
+        _answer(valid),
     )
     _provider(client).plan_chunk(_chunk())
     assert [call["modelId"] for call in client.calls][-1] == NOVA
@@ -455,21 +604,17 @@ def test_exhausted_throttling_falls_back_to_the_second_model():
 
 def test_image_support_error_falls_back_and_access_denied_is_remembered():
     frames = [Keyframe(10.0, b"\xff\xd8a")]
-    answer = json.dumps(
-        {"frames": [{"frame": 1, "is_slide": True, "markdown": "### A"}]}
-    )
+    answer = _answer({"frames": [{"frame": 1, "is_slide": True, "markdown": "### A"}]})
     client = FakeClient(
         _client_error("ValidationException", "This model doesn't support image input."),
-        _response(answer),
+        answer,
     )
     provider = _provider(client)
     assert provider.describe_slides(frames, "en") == [SlideNote(10.0, "### A")]
     assert [call["modelId"] for call in client.calls] == [HAIKU, NOVA]
 
     # A model without access is skipped on the next calls.
-    denied = FakeClient(
-        _client_error("AccessDeniedException"), _response(answer), _response(answer)
-    )
+    denied = FakeClient(_client_error("AccessDeniedException"), answer, answer)
     provider = _provider(denied)
     provider.describe_slides(frames, "en")
     provider.describe_slides(frames, "en")
@@ -477,9 +622,8 @@ def test_image_support_error_falls_back_and_access_denied_is_remembered():
 
 
 def test_timeouts_fall_back_and_credential_errors_do_not():
-    answer = json.dumps({"frames": []})
     timeout = ReadTimeoutError(endpoint_url="https://bedrock-runtime.eu-central-1")
-    client = FakeClient(timeout, _response(answer))
+    client = FakeClient(timeout, _answer({"frames": []}))
     _provider(client).describe_slides([Keyframe(1.0, b"\xff\xd8")], "en")
     assert [call["modelId"] for call in client.calls] == [HAIKU, NOVA]
 
@@ -518,7 +662,7 @@ def test_slides_are_sent_in_batches_of_five_with_their_timestamps():
             {"frame": number, "is_slide": True, "markdown": f"### {labels[number - 1]}"}
             for number in range(1, len(images) + 1)
         ]
-        return _response(json.dumps({"frames": items}))
+        return _answer({"frames": items})(request)
 
     client = FakeClient(answer, answer)
     notes = _provider(client).describe_slides(frames, "de")
@@ -541,7 +685,7 @@ def test_one_failed_slide_batch_is_skipped():
         if len(images) == 1:
             return _client_error("ValidationException", "bad image")
         items = [{"frame": n, "markdown": "### S"} for n in range(1, 6)]
-        return _response(json.dumps({"frames": items}))
+        return _answer({"frames": items})(request)
 
     notes = _provider(FakeClient(answer, answer, answer)).describe_slides(frames, "en")
     assert len(notes) == 5
@@ -571,7 +715,7 @@ def test_rephrase_moves_the_correct_answer_away_from_its_old_position():
         "correct_option_index": 0,  # the model ignored the requested position
         "explanation": "4 squared is 16.",
     }
-    client = FakeClient(_response(json.dumps(answer)))
+    client = FakeClient(_answer(answer))
 
     rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
 
@@ -605,12 +749,10 @@ def test_rephrase_repeating_the_original_triggers_a_repair():
         "correct_option_index": 0,
         "explanation": "L1 sums absolute differences.",
     }
-    client = FakeClient(_response(json.dumps(same)), _response(json.dumps(fresh)))
+    client = FakeClient(_answer(same), _answer(fresh))
     rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
     assert rephrased.question_text == fresh["question_text"]
-    assert (
-        "repeats the original" in client.calls[1]["messages"][2]["content"][0]["text"]
-    )
+    assert "repeats the original" in _feedback(client.calls[1])
 
 
 def test_weak_spot_questions_respect_count_window_and_seen_questions():
@@ -623,7 +765,7 @@ def test_weak_spot_questions_respect_count_window_and_seen_questions():
             _question(question_text="Fourth valid?", answer_timestamp_sec=1710.0),
         ]
     }
-    client = FakeClient(_response(json.dumps(answer)))
+    client = FakeClient(_answer(answer))
     context = _lecture_context(
         focus_topics=("L1 vs L2 loss",), avoid_questions=("Seen before?",)
     )
@@ -697,10 +839,7 @@ def test_build_conversation_alternates_roles_and_ends_with_the_user():
 
 def test_provider_is_safe_to_share_between_threads():
     valid = {"questions": [_question(), _question(question_text="B?")]}
-    make: Callable[[dict[str, Any]], dict[str, Any]] = lambda request: _response(
-        json.dumps(valid)
-    )
-    client = FakeClient(*[make] * 8)
+    client = FakeClient(*[_answer(valid)] * 8)
     provider = _provider(client)
     results: list[int] = []
     threads = [
@@ -744,7 +883,7 @@ def test_correct_answers_are_spread_over_all_positions():
             for index in range(8)
         ]
     }
-    plan = _provider(FakeClient(_response(json.dumps(answer)))).plan_chunk(
+    plan = _provider(FakeClient(_answer(answer))).plan_chunk(
         _chunk(min_questions=6, max_questions=8)
     )
     positions = [q.correct_option_index for q in plan.questions]
