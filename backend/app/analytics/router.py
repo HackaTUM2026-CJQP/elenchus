@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 from psycopg import Connection
 from psycopg.rows import DictRow
 
@@ -56,8 +56,8 @@ ORDER BY q.answer_timestamp_sec, q.created_at
 
 @router.post(
     "/questions/{question_id}/attempts",
-    status_code=201,
-    responses=error_responses(404),
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
 )
 def submit_attempt(
     question_id: UUID, body: AttemptCreate, db: DbConn
@@ -98,7 +98,10 @@ def submit_attempt(
     return AttemptRecorded(recorded=inserted is not None)
 
 
-@router.get("/lectures/{tum_stream_id}/analytics", responses=error_responses(404))
+@router.get(
+    "/lectures/{tum_stream_id}/analytics",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
 def get_lecture_analytics(tum_stream_id: StreamId, db: DbConn) -> AnalyticsOut:
     """Accuracy, option distribution, rewatch and skip rates, hard topics."""
     counts = [

@@ -7,7 +7,7 @@ request-scoped `DbConn`: they hold a pool connection only around their SQL.
 from typing import Annotated, Any, LiteralString
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Body, Response
+from fastapi import APIRouter, Body, Response, status
 from psycopg import Connection, sql
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
@@ -77,7 +77,10 @@ _QUESTION_GONE = "This question doesn't exist (any more)."
 _rephrase_locks = KeyedLocks[UUID]()
 
 
-@router.get("/lectures/{tum_stream_id}/questions", responses=error_responses(404))
+@router.get(
+    "/lectures/{tum_stream_id}/questions",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
 def list_lecture_questions(
     tum_stream_id: StreamId, db: DbConn
 ) -> list[QuestionWithStats]:
@@ -98,8 +101,8 @@ def list_lecture_questions(
 
 @router.post(
     "/lectures/{tum_stream_id}/questions",
-    status_code=201,
-    responses=error_responses(404),
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
 )
 def create_lecture_question(
     tum_stream_id: StreamId, body: QuestionCreate, db: DbConn
@@ -141,7 +144,10 @@ def create_lecture_question(
     return _get_question(db, row["id"])
 
 
-@router.patch("/questions/{question_id}", responses=error_responses(400, 404))
+@router.patch(
+    "/questions/{question_id}",
+    responses=error_responses(status.HTTP_400_BAD_REQUEST, status.HTTP_404_NOT_FOUND),
+)
 def update_question(question_id: UUID, body: QuestionUpdate, db: DbConn) -> QuestionOut:
     """Edit, verify, pin, enable or disable a question."""
     # Only the fields sent change. Editing an AI question keeps `source`.
@@ -192,7 +198,9 @@ def update_question(question_id: UUID, body: QuestionUpdate, db: DbConn) -> Ques
 
 
 @router.delete(
-    "/questions/{question_id}", status_code=204, responses=error_responses(404)
+    "/questions/{question_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
 )
 def delete_question(question_id: UUID, db: DbConn) -> Response:
     deleted = db.execute(
@@ -200,10 +208,13 @@ def delete_question(question_id: UUID, db: DbConn) -> Response:
     ).fetchone()
     if deleted is None:
         raise NotFoundError(_QUESTION_GONE)
-    return Response(status_code=204)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/questions/{question_id}/rephrase", responses=error_responses(404, 502))
+@router.post(
+    "/questions/{question_id}/rephrase",
+    responses=error_responses(status.HTTP_404_NOT_FOUND, status.HTTP_502_BAD_GATEWAY),
+)
 def rephrase_question(
     question_id: UUID, body: Annotated[RephraseRequest | None, Body()] = None
 ) -> RephraseOut:
@@ -286,7 +297,9 @@ def rephrase_question(
 
 @router.post(
     "/lectures/{tum_stream_id}/weak-spot-questions",
-    responses=error_responses(404, 409, 502),
+    responses=error_responses(
+        status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT, status.HTTP_502_BAD_GATEWAY
+    ),
 )
 def generate_weak_spot_questions(
     tum_stream_id: StreamId, body: Annotated[WeakSpotRequest | None, Body()] = None

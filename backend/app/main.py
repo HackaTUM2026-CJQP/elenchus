@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from enum import Enum
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -95,7 +95,7 @@ async def handle_validation_error(
     echoed as strings: strict JSON can't encode them, which would turn the
     422 into a 500."""
     return JSONResponse(
-        status_code=422,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": _json_safe(jsonable_encoder(error.errors()))},
     )
 
@@ -117,5 +117,8 @@ def health() -> dict[str, str]:
         with pool.connection(timeout=5) as conn:
             conn.execute("SELECT 1")
     except Exception as error:
-        raise HTTPException(status_code=503, detail="Database unavailable") from error
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unavailable",
+        ) from error
     return {"status": "ok"}

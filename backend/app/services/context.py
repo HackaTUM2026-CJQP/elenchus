@@ -3,13 +3,15 @@ for the AI provider. Callers pass a short-lived connection and release it
 before calling the AI."""
 
 from collections.abc import Iterable, Sequence
-from typing import Any
+from typing import TypedDict, cast
+from uuid import UUID
 
 from psycopg import Connection
 from psycopg.rows import DictRow
 
+from app.dependencies import unknown_lecture
+from app.models import Language
 from app.services.ai.base import LectureContext, LectureInfo, SlideNote
-from app.services.errors import NotFoundError
 from app.services.transcription.base import TranscriptSegment
 
 # Upper bounds that keep prompts reasonably small.
@@ -20,7 +22,26 @@ MAX_SLIDES = 60
 Window = tuple[float, float]
 
 
-def load_lecture(conn: Connection[DictRow], tum_stream_id: int) -> dict[str, Any]:
+class LectureRow(TypedDict):
+    """A lecture with its course, as `load_lecture` reads it."""
+
+    id: UUID
+    tum_stream_id: int
+    title: str
+    lecture_url: str
+    status: str
+    error_message: str | None
+    processed_until_sec: int
+    duration_sec: int | None
+    speech_start_sec: int
+    speech_end_sec: int | None
+    detected_language: Language
+    uploaded_slides_text: str | None
+    course_name: str
+    course_slug: str
+
+
+def load_lecture(conn: Connection[DictRow], tum_stream_id: int) -> LectureRow:
     """The lecture with its course name, or `NotFoundError`."""
     row = conn.execute(
         """
@@ -34,11 +55,11 @@ def load_lecture(conn: Connection[DictRow], tum_stream_id: int) -> dict[str, Any
         (tum_stream_id,),
     ).fetchone()
     if row is None:
-        raise NotFoundError(f"Lecture {tum_stream_id} is unknown. Import it first.")
-    return row
+        raise unknown_lecture(tum_stream_id)
+    return cast(LectureRow, row)
 
 
-def lecture_info(lecture: dict[str, Any]) -> LectureInfo:
+def lecture_info(lecture: LectureRow) -> LectureInfo:
     return LectureInfo(
         tum_stream_id=lecture["tum_stream_id"],
         title=lecture["title"],
@@ -59,11 +80,12 @@ def merge_windows(windows: Iterable[Window]) -> list[Window]:
 
 
 def load_segments(
-    conn: Connection[DictRow], lecture_id: Any, windows: Sequence[Window]
+    conn: Connection[DictRow], lecture_id: UUID, windows: Sequence[Window]
 ) -> list[TranscriptSegment]:
-    """Transcript segments overlapping any of `windows`, in order."""
+    """Transcript segments overlapping any of `windows` (merged, see
+    `merge_windows`), in order."""
     segments: dict[int, TranscriptSegment] = {}
-    for start, end in merge_windows(windows):
+    for start, end in windows:
         rows = conn.execute(
             """
             SELECT id, start_sec, end_sec, text FROM transcript_segments
@@ -82,12 +104,12 @@ def load_segments(
 
 
 def load_slides(
-    conn: Connection[DictRow], lecture_id: Any, windows: Sequence[Window]
+    conn: Connection[DictRow], lecture_id: UUID, windows: Sequence[Window]
 ) -> list[SlideNote]:
-    """Slide notes shown during `windows`: those captured inside each window
-    plus the one already on screen when it starts."""
+    """Slide notes shown during `windows` (merged, see `merge_windows`): those
+    captured inside each window plus the one already on screen when it starts."""
     slides: dict[int, SlideNote] = {}
-    for start, end in merge_windows(windows):
+    for start, end in windows:
         rows = conn.execute(
             """
             (SELECT id, timestamp_sec, extracted_markdown FROM slide_contexts
@@ -109,8 +131,8 @@ def load_slides(
     return ordered[:MAX_SLIDES]
 
 
-def uploaded_text(lecture: dict[str, Any]) -> str | None:
-    return truncate(lecture.get("uploaded_slides_text"), MAX_UPLOADED_TEXT_CHARS)
+def uploaded_text(lecture: LectureRow) -> str | None:
+    return truncate(lecture["uploaded_slides_text"], MAX_UPLOADED_TEXT_CHARS)
 
 
 def truncate(text: str | None, limit: int) -> str | None:
@@ -125,7 +147,7 @@ def truncate(text: str | None, limit: int) -> str | None:
 
 def build_context(
     conn: Connection[DictRow],
-    lecture: dict[str, Any],
+    lecture: LectureRow,
     windows: Sequence[Window],
     *,
     focus_topics: Sequence[str] = (),
@@ -144,7 +166,7 @@ def build_context(
     )
 
 
-def processed_end(lecture: dict[str, Any]) -> float:
+def processed_end(lecture: LectureRow) -> float:
     """End of the part of the lecture with transcript and questions: all of
     it once completed, else the progress so far (recording seconds)."""
     if lecture["status"] == "completed" and lecture["speech_end_sec"] is not None:

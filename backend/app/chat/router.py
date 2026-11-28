@@ -8,7 +8,7 @@ holds a pool connection only while it loads the lecture context.
 import base64
 import binascii
 
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 
 from app.chat.schemas import ExplainOut, ExplainRequest
 from app.db import pool
@@ -33,7 +33,13 @@ MAX_FRAME_BYTES = 4 * 1024 * 1024
 
 @router.post(
     "/lectures/{tum_stream_id}/explain",
-    responses=error_responses(400, 404, 409, 413, 502),
+    responses=error_responses(
+        status.HTTP_400_BAD_REQUEST,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_409_CONFLICT,
+        status.HTTP_413_CONTENT_TOO_LARGE,
+        status.HTTP_502_BAD_GATEWAY,
+    ),
 )
 def explain_lecture(tum_stream_id: StreamId, body: ExplainRequest) -> ExplainOut:
     """Explain the last ~3 minutes before `current_time_sec`, or answer a

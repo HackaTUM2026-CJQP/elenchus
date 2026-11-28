@@ -245,8 +245,11 @@ class Question(Base):
     lecture_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("lectures.id", ondelete="CASCADE")
     )
+    # The part of the lecture the question is about, in recording seconds.
     covered_start_sec: Mapped[float]
     covered_end_sec: Mapped[float]
+    # Where the lecture explains the answer: "Rewatch this part" jumps here, and
+    # a lecture's questions are listed in this order.
     answer_timestamp_sec: Mapped[float]
     topic_tag: Mapped[str] = mapped_column(sa.String)
     question_text: Mapped[str] = mapped_column(sa.Text)
