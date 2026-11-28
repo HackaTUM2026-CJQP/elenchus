@@ -21,3 +21,8 @@ Dockerfile
 
 # Databases
 *.db
+.env
+.env.*
+
+# Test and tool caches
+.pytest_cache/
