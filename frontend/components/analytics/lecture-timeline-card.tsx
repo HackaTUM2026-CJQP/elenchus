@@ -48,9 +48,9 @@ export function LectureTimelineCard({
           Timeline
         </h2>
         <p className="text-caption text-muted-foreground">
-          Each block is the part of the lecture a question asks about, colored
-          by how many students got it right. Hover for details, select to open
-          the question.
+          Each bar is the part of the lecture a question asks about, colored by
+          how many students got it right; overlapping parts stack upward. Hover
+          for details, select to open the question.
         </p>
       </div>
       {items.length === 0 ? (
