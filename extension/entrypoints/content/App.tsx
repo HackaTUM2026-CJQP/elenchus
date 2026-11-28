@@ -28,6 +28,7 @@ export function App({
     lecture,
     quiz,
     summaryOpen,
+    summaryRewatching,
     session,
     quizData,
     courseNotEnabled,
@@ -70,6 +71,7 @@ export function App({
           quizData={quizData}
           canStartOver={!courseNotEnabled}
           quizzesEnabled={quizzesEnabled}
+          rewatching={summaryRewatching}
           focusKey={focusKey}
           actions={actions}
         />

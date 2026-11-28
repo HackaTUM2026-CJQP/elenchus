@@ -597,3 +597,137 @@ describe("LectureController and starting the quizzes over", () => {
     expect(video.play).toHaveBeenCalled();
   });
 });
+
+describe("LectureController and rewatching from the summary", () => {
+  let store: Store<ContentState>;
+  let controller: LectureController;
+  let onMediaEvent: (name: MediaEventName, video: HTMLVideoElement) => void;
+  let video: HTMLVideoElement & { play: ReturnType<typeof vi.fn> };
+  let player: PlayerTracker & {
+    seek: ReturnType<typeof vi.fn>;
+    play: ReturnType<typeof vi.fn>;
+    pauseAll: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    fakeBrowser.reset();
+    send.mockReset();
+    answer({
+      ingest: [{ ok: true, data: {} }],
+      getQuizData: [{ ok: true, data: quizData() }],
+    });
+    store = createStore<ContentState>({ ...initialContentState });
+    video = {
+      currentTime: 3600,
+      duration: 3600,
+      paused: true,
+      ended: true,
+      playbackRate: 1,
+      play: vi.fn(() => Promise.resolve()),
+    } as unknown as typeof video;
+    player = {
+      player: { video, container: { focus: () => {} } },
+      subscribe: (listener: PlayerListener) => {
+        onMediaEvent = listener.onMediaEvent ?? (() => {});
+        return () => {};
+      },
+      pauseAll: vi.fn(() => []),
+      play: vi.fn(),
+      seek: vi.fn(),
+      allVideos: () => [video],
+    } as unknown as typeof player;
+    controller = new LectureController(REF, store, player);
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    controller.openSummary();
+  });
+
+  afterEach(() => {
+    controller.dispose();
+    vi.useRealTimers();
+  });
+
+  it("plays from the explanation while the summary waits behind its pill", () => {
+    controller.rewatchFromSummary(1100);
+
+    expect(store.get()).toMatchObject({
+      summaryOpen: true,
+      summaryRewatching: true,
+    });
+    expect(player.seek).toHaveBeenCalledWith(1100);
+    expect(video.play).toHaveBeenCalled();
+    // The player's own hotkeys work while rewatching.
+    expect(controller.ownsKeyboard).toBe(false);
+
+    onMediaEvent("play", video);
+    expect(store.get().summaryOpen).toBe(true);
+  });
+
+  it("lets no quiz interrupt the rewatching", () => {
+    controller.rewatchFromSummary(1100);
+    onMediaEvent("seeking", video);
+    for (const second of [1197, 1198.5, 1200, 1201.5]) {
+      video.currentTime = second;
+      onMediaEvent("timeupdate", video);
+    }
+
+    expect(store.get().quiz).toBeNull();
+    expect(store.get().summaryRewatching).toBe(true);
+  });
+
+  it("comes back as it was, pausing the video", () => {
+    controller.rewatchFromSummary(1100);
+    const focusKey = store.get().focusKey;
+    player.pauseAll.mockReturnValueOnce([video]);
+
+    controller.backToSummary();
+
+    expect(store.get()).toMatchObject({
+      summaryOpen: true,
+      summaryRewatching: false,
+      focusKey: focusKey + 1,
+    });
+    expect(controller.ownsKeyboard).toBe(true);
+
+    // Closing it afterwards plays on from where the student came back.
+    controller.closeSummary();
+    expect(player.play).toHaveBeenCalledWith([video]);
+  });
+
+  it("comes back by itself at the end of the recording", () => {
+    controller.rewatchFromSummary(1100);
+
+    onMediaEvent("ended", video);
+
+    expect(store.get()).toMatchObject({
+      summaryOpen: true,
+      summaryRewatching: false,
+    });
+  });
+
+  it("comes back from the popup's Open Lecture Summary", () => {
+    controller.rewatchFromSummary(1100);
+
+    expect(controller.openSummary()).toBe(true);
+
+    expect(store.get()).toMatchObject({
+      summaryOpen: true,
+      summaryRewatching: false,
+    });
+  });
+
+  it("closes from the pill and keeps the video playing", () => {
+    controller.rewatchFromSummary(1100);
+
+    controller.closeSummary();
+
+    expect(store.get()).toMatchObject({
+      summaryOpen: false,
+      summaryRewatching: false,
+    });
+    // Only opening the summary paused anything.
+    expect(player.pauseAll).toHaveBeenCalledTimes(1);
+    expect(player.play).not.toHaveBeenCalled();
+  });
+});

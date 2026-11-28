@@ -102,6 +102,9 @@ export default defineContentScript({
       closeSummary: () => page?.controller.closeSummary(),
       seekToRecording: (recordingSec) =>
         page?.controller.seekToRecording(recordingSec),
+      rewatchFromSummary: (recordingSec) =>
+        page?.controller.rewatchFromSummary(recordingSec),
+      backToSummary: () => page?.controller.backToSummary(),
       submitFeedback: (questionId, feedback) =>
         page?.controller.submitFeedback(questionId, feedback),
       clearFeedback: (questionId) => page?.controller.clearFeedback(questionId),

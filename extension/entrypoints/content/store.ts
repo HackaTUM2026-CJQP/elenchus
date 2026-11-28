@@ -35,6 +35,10 @@ export interface ContentState {
   quiz: QuizFlowState | null;
   /** The lecture summary card is open. */
   summaryOpen: boolean;
+  /** The open summary stepped aside while the student rewatches a part of
+   * the lecture from "Retry mistakes", "Practice weak areas" or "Review
+   * answers"; its "Back to …" pill brings it back as it was. */
+  summaryRewatching: boolean;
   session: LectureSession | null;
   /** The lecture's questions for the summary; null until loaded. */
   quizData: QuizDataOut | null;
@@ -66,6 +70,11 @@ export interface ContentActions {
   closeSummary(): void;
   /** Jumps the player to a recording second (summary timestamps). */
   seekToRecording(recordingSec: number): void;
+  /** Plays the lecture from a recording second while the summary waits
+   * behind its "Back to …" pill. */
+  rewatchFromSummary(recordingSec: number): void;
+  /** Brings the summary back from rewatching, as it was. */
+  backToSummary(): void;
   submitFeedback(questionId: string, feedback: FeedbackPayload): void;
   clearFeedback(questionId: string): void;
   /** Forgets the lecture's quiz progress, so every quiz pauses the video
@@ -102,6 +111,7 @@ export const initialContentState: ContentState = {
   lecture: null,
   quiz: null,
   summaryOpen: false,
+  summaryRewatching: false,
   session: null,
   quizData: null,
   courseNotEnabled: false,
