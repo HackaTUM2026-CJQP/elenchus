@@ -21,6 +21,7 @@ import { createExplainFeature } from "./explain/feature";
 import { installKeyboardGuard } from "./keyboard-guard";
 import { LectureController } from "./lecture-controller";
 import { PlayerTracker, type PlayerRef } from "./player";
+import { startProgressMarkers } from "./progress-markers";
 import {
   createStore,
   initialContentState,
@@ -154,12 +155,15 @@ export default defineContentScript({
         console.error("Could not set up the lecture:", error);
       });
       const stopExplain = explain.attach(ref, tracker);
+      // Where the quizzes are, on TUM Live's progress bar.
+      const stopMarkers = startProgressMarkers(store, tracker);
       tracker.start();
       return {
         ref,
         controller,
         dispose() {
           stopExplain();
+          stopMarkers();
           controller.dispose();
           tracker.stop();
           attachUi(null);

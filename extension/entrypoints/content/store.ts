@@ -18,6 +18,14 @@ export interface UiLecture {
   startOffsetSec: number;
 }
 
+/** A quiz's mark on TUM Live's progress bar. */
+export interface QuizMarker {
+  /** Player seconds (not recording seconds). */
+  atSec: number;
+  /** The quiz can still pause the video; false once it is done or skipped. */
+  upcoming: boolean;
+}
+
 export interface ContentState {
   lecture: UiLecture | null;
   /** The quiz block on screen (or behind the "Back to Quiz" pill). */
@@ -30,6 +38,8 @@ export interface ContentState {
   /** The backend refused the lecture because its course's lecturer hasn't
    * enabled quizzes: no quiz and no "Explain what just happened". */
   courseNotEnabled: boolean;
+  /** The planned quizzes, in time order; empty while quizzes are off. */
+  quizMarkers: QuizMarker[];
   /** "Share anonymous stats" is on. Question feedback goes to the lecturer
    * like answers do, so its buttons only show then. */
   shareAnonymousStats: boolean;
@@ -85,6 +95,7 @@ export const initialContentState: ContentState = {
   session: null,
   quizData: null,
   courseNotEnabled: false,
+  quizMarkers: [],
   // Off until the settings are loaded, so the buttons never flash.
   shareAnonymousStats: false,
   dark: false,

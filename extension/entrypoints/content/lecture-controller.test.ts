@@ -8,8 +8,12 @@ import {
   type MessageResult,
 } from "@/lib/messaging";
 import { question, slot } from "@/lib/quiz/test-fixtures";
-import { getLectureSession } from "@/lib/session-store";
-import { updateSettings } from "@/lib/settings";
+import {
+  finishQuizBlock,
+  getLectureSession,
+  startQuizBlock,
+} from "@/lib/session-store";
+import { setLectureQuizzesEnabled, updateSettings } from "@/lib/settings";
 
 import { LectureController } from "./lecture-controller";
 import type { PlayerTracker } from "./player";
@@ -250,5 +254,94 @@ describe("LectureController and question feedback", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(store.get().shareAnonymousStats).toBe(false);
+  });
+});
+
+describe("LectureController and the progress bar markers", () => {
+  let store: Store<ContentState>;
+  let controller: LectureController;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fakeBrowser.reset();
+    send.mockReset();
+    store = createStore<ContentState>({ ...initialContentState });
+    const player = {
+      player: null,
+      subscribe: () => () => {},
+      pauseAll: vi.fn(() => []),
+      play: vi.fn(),
+      seek: vi.fn(),
+    } as unknown as PlayerTracker;
+    controller = new LectureController(REF, store, player);
+  });
+
+  afterEach(() => {
+    controller.dispose();
+    vi.useRealTimers();
+  });
+
+  async function startWithQuiz() {
+    answer({
+      ingest: [{ ok: true, data: {} }],
+      getQuizData: [{ ok: true, data: quizData() }],
+    });
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it("marks the planned quiz as upcoming", async () => {
+    await startWithQuiz();
+
+    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: true }]);
+  });
+
+  it("turns the marker into a done one once the block is finished", async () => {
+    await startWithQuiz();
+
+    await startQuizBlock(REF.tumStreamId, {
+      id: "slot-1",
+      breakSlotId: 1,
+      triggerTimeSec: 1200,
+      questionIds: ["q1"],
+    });
+    await finishQuizBlock(REF.tumStreamId, "slot-1");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: false }]);
+  });
+
+  it("shows no markers while quizzes are off for the lecture", async () => {
+    await startWithQuiz();
+
+    await setLectureQuizzesEnabled(REF.tumStreamId, false);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.get().quizMarkers).toEqual([]);
+  });
+
+  it("removes the markers once the lecturer turns quizzes off", async () => {
+    answer({
+      ingest: [{ ok: true, data: {} }],
+      getQuizData: [
+        { ok: true, data: quizData({ status: "first_chunk_ready" }) },
+        { ok: false, error: NOT_ENABLED, status: 403 },
+      ],
+    });
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.get().quizMarkers).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(TEN_MINUTES_MS);
+
+    expect(store.get().quizMarkers).toEqual([]);
+  });
+
+  it("clears the markers when the page goes away", async () => {
+    await startWithQuiz();
+
+    controller.dispose();
+
+    expect(store.get().quizMarkers).toEqual([]);
   });
 });

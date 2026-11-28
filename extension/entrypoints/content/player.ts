@@ -24,7 +24,8 @@ export type MediaEventName =
   | "pause"
   | "ended"
   | "ratechange"
-  | "loadedmetadata";
+  | "loadedmetadata"
+  | "durationchange";
 
 const MEDIA_EVENTS: readonly MediaEventName[] = [
   "timeupdate",
@@ -35,6 +36,7 @@ const MEDIA_EVENTS: readonly MediaEventName[] = [
   "ended",
   "ratechange",
   "loadedmetadata",
+  "durationchange",
 ];
 
 export interface PlayerListener {
@@ -121,7 +123,12 @@ export class PlayerTracker {
     return () => this.listeners.delete(listener);
   }
 
-  /** Every video of the page's players (two in the split layout). */
+  /** Every player on the page (two in the split layout). */
+  allPlayers(): PlayerRef[] {
+    return findPlayers();
+  }
+
+  /** Every video of the page's players. */
   allVideos(): HTMLVideoElement[] {
     return findPlayers().map((player) => player.video);
   }
