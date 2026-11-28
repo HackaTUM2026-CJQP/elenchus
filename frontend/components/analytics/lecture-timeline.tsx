@@ -34,8 +34,8 @@ const MIN_WIDTH_PX = 8;
 /** Overlapping intervals stack upward; more than this share the top row. */
 const MAX_LANES = 4;
 /** Geometry in px. Row 0 lies on the axis, each further row above it; the
- * bars themselves are 6 px high (`h-1.5`). */
-const LANE_STEP = 11;
+ * bars themselves are 7 px high. */
+const LANE_STEP = 12;
 /** The hit area around a bar. */
 const HIT_HEIGHT = 18;
 const TOP_PADDING = 4;
@@ -277,10 +277,10 @@ export function LectureTimeline({
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute inset-x-px top-1/2 h-1.5 -translate-y-1/2 transition-[height] group-hover/item:h-2 group-focus-visible/item:h-2 group-data-selected/item:outline-2 group-data-selected/item:outline-offset-2 group-data-selected/item:outline-foreground",
+                      "absolute inset-x-px top-1/2 h-[7px] -translate-y-1/2 transition-[height] group-hover/item:h-[9px] group-focus-visible/item:h-[9px] group-data-selected/item:outline-2 group-data-selected/item:outline-offset-2 group-data-selected/item:outline-foreground",
                       fill ??
                         "border border-dashed border-muted-foreground/70 bg-background",
-                      isActive && "h-2",
+                      isActive && "h-[9px]",
                     )}
                   />
                 </Tooltip.Trigger>
