@@ -15,14 +15,20 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { cn } from "cn";
-import { ArrowLeft, BookOpenCheck, RotateCcw, Sparkles, X } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpenCheck,
+  Play,
+  RotateCcw,
+  Sparkles,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
 import type { QuizDataOut } from "@/lib/api-client";
 import { collectAskedQuestions, isMistake } from "@/lib/export/asked-questions";
-import { formatClock, formatPercent, pluralize } from "@/lib/format";
+import { formatClock, pluralize } from "@/lib/format";
 import {
   computeBlockScores,
   computeLectureScore,
@@ -30,6 +36,7 @@ import {
   type LectureSession,
 } from "@/lib/session-store";
 
+import { AccuracyMeter } from "../answer-ui";
 import { isPlainKey, trapTab } from "../dialog-keys";
 import type { ContentActions, UiLecture } from "../store";
 import { ExportPanel } from "./export-panel";
@@ -120,7 +127,7 @@ export function LectureSummary({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="m-auto flex w-full max-w-xl flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground shadow-2xl ring-1 ring-foreground/10 @md:p-5"
+        className="m-auto flex w-full max-w-xl flex-col gap-4 rounded-xl bg-card px-4 pt-4 pb-5 text-card-foreground shadow-2xl ring-1 ring-foreground/10 @md:px-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-1">
@@ -130,20 +137,20 @@ export function LectureSummary({
                 size="icon-sm"
                 aria-label="Back to the lecture summary"
                 onClick={backToOverview}
-                className="-ml-1 focus-visible:ring-ring/60"
+                className="-ml-1.5"
               >
                 <ArrowLeft aria-hidden="true" />
               </Button>
             ) : null}
-            <div className="min-w-0">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="text-caption font-medium text-muted-foreground">
                 {view === "overview" ? "Lecture summary" : VIEW_TITLES[view]}
               </p>
               <h2
                 id={titleId}
                 ref={headingRef}
                 tabIndex={-1}
-                className="truncate text-lg font-semibold outline-none @md:text-xl"
+                className="truncate text-lg font-semibold tracking-tight outline-none @md:text-xl"
               >
                 {lectureTitle ?? `Lecture ${lecture.tumStreamId}`}
               </h2>
@@ -154,7 +161,7 @@ export function LectureSummary({
             size="icon-sm"
             aria-label="Close the lecture summary"
             onClick={() => actions.closeSummary()}
-            className="focus-visible:ring-ring/60"
+            className="-mr-1.5 text-muted-foreground"
           >
             <X aria-hidden="true" />
           </Button>
@@ -193,80 +200,108 @@ export function LectureSummary({
         ) : null}
 
         {view === "overview" && score.asked === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No quiz answered on this lecture yet. Quizzes appear at natural
-            breaks while you watch.
-          </p>
+          <>
+            <p className="text-sm text-muted-foreground">
+              No quiz answered on this lecture yet. Quizzes appear at natural
+              breaks while you watch.
+            </p>
+            <div className="flex justify-end">
+              <Button size="lg" onClick={() => actions.closeSummary()}>
+                Close
+              </Button>
+            </div>
+          </>
         ) : null}
 
         {view === "overview" && score.asked > 0 ? (
           <>
-            <div>
-              <p className="text-2xl font-semibold tabular-nums">
-                {score.correct} of {score.answered} correct
-                {score.accuracy !== null ? (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {formatPercent(score.accuracy)}
-                  </span>
-                ) : null}
-              </p>
-              {score.skipped > 0 || fixedByRetry > 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {[
-                    score.skipped > 0
-                      ? `${pluralize(score.skipped, "question")} skipped`
-                      : null,
-                    fixedByRetry > 0
-                      ? `${fixedByRetry} of ${pluralize(mistakes.length, "mistake")} now answered correctly`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+              <div className="flex flex-col gap-0.5">
+                <p className="text-2xl font-semibold tabular-nums">
+                  {score.correct} of {score.answered} correct
                 </p>
+                {mistakes.length > 0 ||
+                score.skipped > 0 ||
+                fixedByRetry > 0 ? (
+                  <p className="text-caption text-muted-foreground">
+                    {[
+                      mistakes.length > fixedByRetry
+                        ? `${pluralize(mistakes.length - fixedByRetry, "question")} to revisit`
+                        : null,
+                      score.skipped > 0 ? `${score.skipped} skipped` : null,
+                      fixedByRetry > 0
+                        ? `${fixedByRetry} of ${pluralize(mistakes.length, "mistake")} now answered correctly`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                ) : null}
+              </div>
+              {score.accuracy !== null ? (
+                <AccuracyMeter fraction={score.accuracy} className="pb-1" />
               ) : null}
             </div>
 
-            <ol className="grid gap-1.5" aria-label="Quizzes in this lecture">
-              {blocks.map((entry, index) => {
-                const playerSec = Math.max(
-                  0,
-                  entry.block.triggerTimeSec - lecture.startOffsetSec,
-                );
-                return (
-                  <li
-                    key={entry.block.id}
-                    className="flex items-center justify-between gap-3 rounded-lg bg-muted/60 px-3 py-2 text-sm"
-                  >
-                    <span className="font-medium">Quiz {index + 1}</span>
-                    <button
-                      type="button"
-                      onClick={() => rewatch(entry.block.triggerTimeSec)}
-                      className="rounded font-mono text-xs text-muted-foreground tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/60"
-                      aria-label={`Jump to ${formatClock(playerSec)}`}
+            <div className="overflow-hidden rounded-lg border">
+              <div
+                aria-hidden="true"
+                className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-3 border-b bg-muted/60 px-3 py-2 text-xs text-muted-foreground @md:grid-cols-[minmax(0,1fr)_5rem_7.5rem_4.5rem]"
+              >
+                <span>Quiz</span>
+                <span>Paused at</span>
+                <span className="hidden @md:block">Correct</span>
+                <span className="text-right">Answers</span>
+              </div>
+              <ol aria-label="Quizzes in this lecture" className="divide-y">
+                {blocks.map((entry, index) => {
+                  const playerSec = Math.max(
+                    0,
+                    entry.block.triggerTimeSec - lecture.startOffsetSec,
+                  );
+                  return (
+                    <li
+                      key={entry.block.id}
+                      className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-3 px-3 py-2.5 text-sm @md:grid-cols-[minmax(0,1fr)_5rem_7.5rem_4.5rem]"
                     >
-                      {formatClock(playerSec)}
-                    </button>
-                    <span
-                      className={cn(
-                        "ml-auto tabular-nums",
-                        entry.answered > 0 && entry.correct === entry.answered
-                          ? "text-emerald-700 dark:text-emerald-400"
-                          : undefined,
-                      )}
-                    >
-                      {entry.correct} of {entry.asked} correct
-                      {entry.skipped > 0 ? (
-                        <span className="text-muted-foreground">
-                          {" "}
-                          · {entry.skipped} skipped
-                        </span>
-                      ) : null}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
+                      <span className="font-medium">Quiz {index + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => rewatch(entry.block.triggerTimeSec)}
+                        className="-ml-1.5 inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums outline-none hover:bg-muted hover:text-primary-ink focus-visible:ring-3 focus-visible:ring-ring/50"
+                        aria-label={`Jump to ${formatClock(playerSec)}`}
+                      >
+                        <Play
+                          className="size-3 fill-current text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        {formatClock(playerSec)}
+                      </button>
+                      <span className="hidden @md:block">
+                        {entry.accuracy !== null ? (
+                          <AccuracyMeter
+                            fraction={entry.accuracy}
+                            barClassName="w-12"
+                          />
+                        ) : (
+                          <span className="text-caption text-muted-foreground">
+                            Skipped
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-right text-muted-foreground tabular-nums">
+                        {entry.correct} of {entry.asked}
+                        {entry.skipped > 0 ? (
+                          <span className="sr-only">
+                            , {entry.skipped} skipped
+                          </span>
+                        ) : null}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
 
             {quizData === null ? (
               <p className="text-sm text-muted-foreground">
@@ -286,18 +321,12 @@ export function LectureSummary({
                 ) : null}
                 {asked.items.length > 0 ? (
                   <>
-                    <div className="grid gap-2 @md:grid-cols-3">
-                      <Button
-                        variant="outline"
-                        onClick={() => setView("review")}
-                      >
-                        <BookOpenCheck aria-hidden="true" />
-                        Review answers
-                      </Button>
+                    <div className="flex flex-wrap gap-2">
                       {mistakes.length > 0 ? (
                         <Button
-                          variant="outline"
+                          size="lg"
                           onClick={() => setView("retry")}
+                          className="flex-auto px-3"
                         >
                           <RotateCcw aria-hidden="true" />
                           Retry mistakes ({mistakes.length})
@@ -305,14 +334,25 @@ export function LectureSummary({
                       ) : null}
                       <Button
                         variant="outline"
+                        size="lg"
+                        onClick={() => setView("review")}
+                        className="flex-auto px-3"
+                      >
+                        <BookOpenCheck aria-hidden="true" />
+                        Review answers
+                      </Button>
+                      <Button
+                        variant={mistakes.length > 0 ? "outline" : "default"}
+                        size="lg"
                         onClick={() => setView("practice")}
+                        className="flex-auto px-3"
                       >
                         <Sparkles aria-hidden="true" />
                         Practice weak areas
                       </Button>
                     </div>
                     {mistakes.length === 0 ? (
-                      <p className="-mt-2 text-xs text-muted-foreground">
+                      <p className="-mt-2 text-caption text-muted-foreground">
                         No mistakes to retry. Practice still writes new
                         questions on the topics you were asked about.
                       </p>
@@ -329,18 +369,6 @@ export function LectureSummary({
               </>
             )}
           </>
-        ) : null}
-
-        {view === "overview" ? (
-          <div className="flex justify-end">
-            <Button
-              variant={score.asked > 0 ? "ghost" : "default"}
-              onClick={() => actions.closeSummary()}
-              className="focus-visible:ring-ring/60"
-            >
-              Close
-            </Button>
-          </div>
         ) : null}
       </div>
     </div>

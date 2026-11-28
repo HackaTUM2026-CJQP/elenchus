@@ -6,6 +6,7 @@ import { followSystemTheme } from "@/lib/theme";
 
 import App from "./App.tsx";
 
+import "@fontsource-variable/public-sans";
 import "@/assets/globals.css";
 
 followSystemTheme();

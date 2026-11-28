@@ -8,6 +8,7 @@ import "@/assets/globals.css";
 
 import { createRoot, type Root } from "react-dom/client";
 
+import { registerPageFont } from "@/lib/font";
 import { listenForTabMessages } from "@/lib/tab-messaging";
 import {
   parseRecordingUrl,
@@ -80,6 +81,7 @@ export default defineContentScript({
   cssInjectionMode: "ui",
 
   async main(ctx) {
+    registerPageFont();
     const store = createStore<ContentState>({
       ...initialContentState,
       dark: isDarkPage(),
