@@ -11,6 +11,11 @@ A browser extension for [TUM Live](https://live.rbg.tum.de) lecture recordings. 
 | Extension | `extension/` | WXT, React, Tailwind CSS, shadcn/ui, Hey API client | Chrome MV3 / Firefox MV2 |
 | Database | Docker `postgres:17` | | `localhost:5433` |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img src="docs/architecture-light.png" alt="UML deployment diagram: in the student's browser the content script reads TUM Live and controls the player, and the extension's background worker is the only part that calls the FastAPI backend. The backend, the Next.js dashboard and PostgreSQL run in Docker Compose; the backend reads TUM Live's API and HLS media and calls Amazon Bedrock, Transcribe and S3 in eu-central-1.">
+</picture>
+
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) (installs Python 3.14 for the backend).
