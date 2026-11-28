@@ -73,6 +73,7 @@ When the recording finishes (or anytime via **Open Lecture Summary** in the popu
 - **Review answers:** read-only walkthrough of every asked question, the student's choice, the correct answer, explanation, and rewatch link.
 - **Retry mistakes:** re-tests questions the student got wrong or skipped. Wrongly answered questions are **rephrased by the LLM** (testing the exact same concept with fresh wording and distractors so the student cannot rely on photographic memory; skipped questions shuffle options).
 - **Practice weak areas:** generates 3 brand-new questions from the transcript and slides of the topics the student struggled with.
+- **Rewatch at MM:SS** (in Review answers, Retry mistakes and Practice weak areas) plays the lecture from the explanation while the summary waits behind a floating **↩ Back to Retry mistakes** (or **Practice weak areas**, **Review answers**) button. It brings the student back to the same question, and the round keeps its answers so far; the **×** next to it closes the summary instead. At the end of the recording the summary comes back by itself. Quizzes already taken don't pause the video meanwhile; one not taken yet still does, and then takes over from the summary.
 - **Export:** two 1-click download options (filterable by *All asked questions* vs. *Mistakes & skipped only*):
   - **Export Anki Deck (.tsv)** (Front: question + choices; Back: answer + explanation + clickable timestamped TUM Live link)
   - **Export Table (.csv)** (all columns separated)

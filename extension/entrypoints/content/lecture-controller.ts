@@ -142,6 +142,7 @@ export class LectureController implements ContentActions {
       },
       quiz: null,
       summaryOpen: false,
+      summaryRewatching: false,
       session: this.session,
       quizData: null,
       courseNotEnabled: false,
@@ -194,6 +195,7 @@ export class LectureController implements ContentActions {
       lecture: null,
       quiz: null,
       summaryOpen: false,
+      summaryRewatching: false,
       quizData: null,
       courseNotEnabled: false,
       quizMarkers: [],
@@ -467,8 +469,7 @@ export class LectureController implements ContentActions {
       return;
     }
     this.playback.setPlaybackRate(player.video.playbackRate);
-    const quiz = this.store.get().quiz;
-    if ((quiz && !quiz.rewatching) || this.store.get().summaryOpen) {
+    if (this.coversPlayer) {
       // A remounted player must not play behind an open quiz.
       this.player.pauseAll();
     }
@@ -507,13 +508,13 @@ export class LectureController implements ContentActions {
   }
 
   private onPlay(): void {
-    const { quiz, summaryOpen } = this.store.get();
+    const { quiz, summaryOpen, summaryRewatching } = this.store.get();
     if (quiz && !quiz.rewatching) {
       // The video never resumes while the student reads a quiz.
       this.player.pauseAll();
       return;
     }
-    if (summaryOpen && !quiz) {
+    if (summaryOpen && !summaryRewatching && !quiz) {
       // The student chose to watch on: the summary steps aside.
       this.summaryPausedVideos = [];
       this.store.set({ summaryOpen: false });
@@ -525,7 +526,7 @@ export class LectureController implements ContentActions {
     if (!step) {
       return;
     }
-    const { quiz, summaryOpen } = this.store.get();
+    const quiz = this.store.get().quiz;
     if (quiz) {
       // Watching on after "Rewatch this part" until the quiz's own pause
       // point brings the student back to the quiz.
@@ -538,7 +539,9 @@ export class LectureController implements ContentActions {
       }
       return;
     }
-    if (summaryOpen || !this.enabled) {
+    // Rewatching from the summary, a quiz not taken yet still pauses the
+    // video; it closes the summary (see `openQuiz`).
+    if (this.summaryOnScreen || !this.enabled) {
       return;
     }
     const offset = this.startOffsetSec;
@@ -579,7 +582,7 @@ export class LectureController implements ContentActions {
           video.paused ||
           video.seeking ||
           this.store.get().quiz ||
-          this.store.get().summaryOpen ||
+          this.summaryOnScreen ||
           !this.enabled
         ) {
           return;
@@ -602,7 +605,7 @@ export class LectureController implements ContentActions {
   }
 
   private onEnded(video: HTMLVideoElement): void {
-    if (this.store.get().quiz || this.store.get().summaryOpen) {
+    if (this.store.get().quiz || this.summaryOnScreen) {
       return;
     }
     const step = this.playback.ended(video.duration);
@@ -617,6 +620,11 @@ export class LectureController implements ContentActions {
         this.openQuiz(crossed, video.currentTime);
         return;
       }
+    }
+    if (this.store.get().summaryRewatching) {
+      // Rewatched to the end: the summary comes back by itself.
+      this.backToSummary();
+      return;
     }
     this.openSummaryAtEnd();
   }
@@ -635,6 +643,10 @@ export class LectureController implements ContentActions {
     });
     if (questions.length === 0) {
       return;
+    }
+    if (this.store.get().summaryRewatching) {
+      // The rewatch reached a quiz: the quiz takes over from the summary.
+      this.closeSummary();
     }
     this.clearPreciseTimer();
     this.pausedVideos = this.player.pauseAll();
@@ -989,9 +1001,15 @@ export class LectureController implements ContentActions {
     this.summaryPausedVideos = [];
     this.store.set((state) => ({
       summaryOpen: false,
+      summaryRewatching: false,
       focusKey: state.focusKey + 1,
     }));
-    this.player.seek(0);
+    this.playFrom(0);
+  }
+
+  /** Plays every player from a position, ended ones included. */
+  private playFrom(playerSec: number): void {
+    this.player.seek(playerSec);
     // Not `player.play()`: it leaves ended videos alone, and at the end of
     // the recording they all have ended.
     for (const video of this.player.allVideos()) {
@@ -1009,7 +1027,9 @@ export class LectureController implements ContentActions {
     if (this.disposed || !this.player.player) {
       return false;
     }
-    if (!this.store.get().summaryOpen) {
+    if (this.store.get().summaryRewatching) {
+      this.backToSummary();
+    } else if (!this.store.get().summaryOpen) {
       this.summaryPausedVideos = this.store.get().quiz
         ? []
         : this.player.pauseAll();
@@ -1029,6 +1049,7 @@ export class LectureController implements ContentActions {
     this.summaryPausedVideos = [];
     this.store.set((state) => ({
       summaryOpen: false,
+      summaryRewatching: false,
       focusKey: state.focusKey + 1,
     }));
     if (this.store.get().quiz) {
@@ -1038,6 +1059,41 @@ export class LectureController implements ContentActions {
     if (paused.length > 0) {
       this.player.play(paused);
     }
+  }
+
+  /**
+   * "Rewatch at" inside the summary's retry, practice or review: the
+   * summary steps aside (staying mounted, so a round keeps its place) and
+   * the lecture plays from there until "Back to …", or the end of the
+   * recording, brings the summary back. Over an open quiz the summary just
+   * closes, since the quiz takes the player back.
+   */
+  rewatchFromSummary(recordingSec: number): void {
+    const { summaryOpen, summaryRewatching, quiz } = this.store.get();
+    if (!summaryOpen || summaryRewatching) {
+      return;
+    }
+    if (quiz) {
+      this.seekToRecording(recordingSec);
+      this.closeSummary();
+      return;
+    }
+    // The videos play now; nothing is left to resume on close.
+    this.summaryPausedVideos = [];
+    this.store.set({ summaryRewatching: true });
+    this.playFrom(recordingSec - this.startOffsetSec);
+  }
+
+  backToSummary(): void {
+    if (!this.store.get().summaryRewatching) {
+      return;
+    }
+    // Paused like when the summary opens, so closing it plays on from here.
+    this.summaryPausedVideos = this.player.pauseAll();
+    this.store.set((state) => ({
+      summaryRewatching: false,
+      focusKey: state.focusKey + 1,
+    }));
   }
 
   /** At the end of the recording the summary opens by itself, once per
@@ -1062,8 +1118,20 @@ export class LectureController implements ContentActions {
 
   /** Whether an overlay that owns the keyboard is on screen. */
   get ownsKeyboard(): boolean {
-    const { quiz, summaryOpen } = this.store.get();
-    return summaryOpen || (quiz !== null && !quiz.rewatching);
+    return this.coversPlayer;
+  }
+
+  /** A quiz or the summary is on screen over the player (not waiting
+   * behind a "Back to …" pill while the student rewatches). */
+  private get coversPlayer(): boolean {
+    const quiz = this.store.get().quiz;
+    return this.summaryOnScreen || (quiz !== null && !quiz.rewatching);
+  }
+
+  /** The summary is open and not stepped aside for rewatching. */
+  private get summaryOnScreen(): boolean {
+    const { summaryOpen, summaryRewatching } = this.store.get();
+    return summaryOpen && !summaryRewatching;
   }
 
   handleEnterKey(): void {
