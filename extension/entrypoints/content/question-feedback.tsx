@@ -208,7 +208,7 @@ export function DownvoteReasonPanel({
             setDraftComment(event.target.value);
             setSavedNotice(false);
           }}
-          placeholder="Optional note for the lecturer…"
+          placeholder="Optional note for the lecturer, without your name…"
           aria-label="Optional note for the lecturer"
           className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
         />
@@ -221,6 +221,10 @@ export function DownvoteReasonPanel({
           Save
         </Button>
       </form>
+      <p className="text-[0.7rem] text-muted-foreground">
+        Your vote, reason and note go to the lecturer anonymously. Don&apos;t
+        include your name or other personal details.
+      </p>
     </div>
   );
 }

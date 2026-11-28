@@ -362,6 +362,7 @@ export class LectureController implements ContentActions {
       return;
     }
     this.settings = settings;
+    this.store.set({ shareAnonymousStats: settings.shareAnonymousStats });
     if (!this.enabled) {
       // Turned off for this lecture: the open quiz goes away, the video
       // stays paused until the student plays it.
@@ -705,7 +706,12 @@ export class LectureController implements ContentActions {
     });
   }
 
+  /** Stores a vote and sends it to the lecturer, only while "Share anonymous
+   * stats" is on (the buttons are hidden otherwise). */
   submitFeedback(questionId: string, feedback: FeedbackPayload): void {
+    if (!this.settings?.shareAnonymousStats) {
+      return;
+    }
     const reason = feedback.vote === "down" ? (feedback.reason ?? null) : null;
     const trimmedComment =
       feedback.vote === "down" && feedback.comment
@@ -735,6 +741,8 @@ export class LectureController implements ContentActions {
     });
   }
 
+  /** Takes a vote back, here and on the server. Always allowed, also after
+   * turning "Share anonymous stats" off. */
   clearFeedback(questionId: string): void {
     void clearQuestionFeedback(this.ref.tumStreamId, questionId).then(
       (session) => this.applySession(session),

@@ -347,6 +347,13 @@ const handlers: Handlers = {
   submitFeedback: async (message) => {
     const question_id = questionId(message.question_id);
     const feedback = feedbackPayload(message.feedback);
+    const { shareAnonymousStats } = await getSettings();
+    if (!shareAnonymousStats) {
+      // Like attempts: nothing goes to the lecturer while sharing is off.
+      throw new InvalidMessageError(
+        'Question feedback is only sent while "Share anonymous stats" is on.',
+      );
+    }
     const dedup_key = await getDedupKey(question_id);
     return callBackend(DEFAULT_TIMEOUT_MS, (signal) =>
       api.analytics.submitFeedback(

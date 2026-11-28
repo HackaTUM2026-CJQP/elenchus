@@ -30,6 +30,9 @@ export interface ContentState {
   /** The backend refused the lecture because its course's lecturer hasn't
    * enabled quizzes: no quiz and no "Explain what just happened". */
   courseNotEnabled: boolean;
+  /** "Share anonymous stats" is on. Question feedback goes to the lecturer
+   * like answers do, so its buttons only show then. */
+  shareAnonymousStats: boolean;
   /** Follow TUM Live's dark mode. */
   dark: boolean;
   /** Changes whenever the card should take the keyboard focus again (a new
@@ -82,6 +85,8 @@ export const initialContentState: ContentState = {
   session: null,
   quizData: null,
   courseNotEnabled: false,
+  // Off until the settings are loaded, so the buttons never flash.
+  shareAnonymousStats: false,
   dark: false,
   focusKey: 0,
 };
