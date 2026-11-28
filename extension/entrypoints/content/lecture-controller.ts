@@ -526,7 +526,7 @@ export class LectureController implements ContentActions {
     if (!step) {
       return;
     }
-    const { quiz, summaryOpen } = this.store.get();
+    const quiz = this.store.get().quiz;
     if (quiz) {
       // Watching on after "Rewatch this part" until the quiz's own pause
       // point brings the student back to the quiz.
@@ -539,8 +539,9 @@ export class LectureController implements ContentActions {
       }
       return;
     }
-    // No quiz interrupts rewatching from the summary either.
-    if (summaryOpen || !this.enabled) {
+    // Rewatching from the summary, a quiz not taken yet still pauses the
+    // video; it closes the summary (see `openQuiz`).
+    if (this.summaryOnScreen || !this.enabled) {
       return;
     }
     const offset = this.startOffsetSec;
@@ -581,7 +582,7 @@ export class LectureController implements ContentActions {
           video.paused ||
           video.seeking ||
           this.store.get().quiz ||
-          this.store.get().summaryOpen ||
+          this.summaryOnScreen ||
           !this.enabled
         ) {
           return;
@@ -604,13 +605,7 @@ export class LectureController implements ContentActions {
   }
 
   private onEnded(video: HTMLVideoElement): void {
-    const { quiz, summaryOpen, summaryRewatching } = this.store.get();
-    if (summaryRewatching) {
-      // Rewatched to the end: the summary comes back by itself.
-      this.backToSummary();
-      return;
-    }
-    if (quiz || summaryOpen) {
+    if (this.store.get().quiz || this.summaryOnScreen) {
       return;
     }
     const step = this.playback.ended(video.duration);
@@ -625,6 +620,11 @@ export class LectureController implements ContentActions {
         this.openQuiz(crossed, video.currentTime);
         return;
       }
+    }
+    if (this.store.get().summaryRewatching) {
+      // Rewatched to the end: the summary comes back by itself.
+      this.backToSummary();
+      return;
     }
     this.openSummaryAtEnd();
   }
@@ -643,6 +643,10 @@ export class LectureController implements ContentActions {
     });
     if (questions.length === 0) {
       return;
+    }
+    if (this.store.get().summaryRewatching) {
+      // The rewatch reached a quiz: the quiz takes over from the summary.
+      this.closeSummary();
     }
     this.clearPreciseTimer();
     this.pausedVideos = this.player.pauseAll();
@@ -1120,10 +1124,14 @@ export class LectureController implements ContentActions {
   /** A quiz or the summary is on screen over the player (not waiting
    * behind a "Back to …" pill while the student rewatches). */
   private get coversPlayer(): boolean {
-    const { quiz, summaryOpen, summaryRewatching } = this.store.get();
-    return (
-      (summaryOpen && !summaryRewatching) || (quiz !== null && !quiz.rewatching)
-    );
+    const quiz = this.store.get().quiz;
+    return this.summaryOnScreen || (quiz !== null && !quiz.rewatching);
+  }
+
+  /** The summary is open and not stepped aside for rewatching. */
+  private get summaryOnScreen(): boolean {
+    const { summaryOpen, summaryRewatching } = this.store.get();
+    return summaryOpen && !summaryRewatching;
   }
 
   handleEnterKey(): void {

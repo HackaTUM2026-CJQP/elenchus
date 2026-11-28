@@ -664,7 +664,7 @@ describe("LectureController and rewatching from the summary", () => {
     expect(store.get().summaryOpen).toBe(true);
   });
 
-  it("lets no quiz interrupt the rewatching", () => {
+  it("still pauses at a quiz not taken yet, closing the summary", () => {
     controller.rewatchFromSummary(1100);
     onMediaEvent("seeking", video);
     for (const second of [1197, 1198.5, 1200, 1201.5]) {
@@ -672,8 +672,32 @@ describe("LectureController and rewatching from the summary", () => {
       onMediaEvent("timeupdate", video);
     }
 
-    expect(store.get().quiz).toBeNull();
-    expect(store.get().summaryRewatching).toBe(true);
+    expect(store.get().quiz?.blockId).toBeDefined();
+    expect(store.get()).toMatchObject({
+      summaryOpen: false,
+      summaryRewatching: false,
+    });
+  });
+
+  it("over an open quiz, closes the summary instead", () => {
+    controller.closeSummary();
+    onMediaEvent("seeking", video);
+    for (const second of [1197, 1198.5, 1200, 1201.5]) {
+      video.currentTime = second;
+      onMediaEvent("timeupdate", video);
+    }
+    expect(store.get().quiz).not.toBeNull();
+    controller.openSummary();
+
+    controller.rewatchFromSummary(1100);
+
+    expect(player.seek).toHaveBeenCalledWith(1100);
+    expect(video.play).not.toHaveBeenCalled();
+    expect(store.get()).toMatchObject({
+      summaryOpen: false,
+      summaryRewatching: false,
+    });
+    expect(store.get().quiz).not.toBeNull();
   });
 
   it("comes back as it was, pausing the video", () => {
