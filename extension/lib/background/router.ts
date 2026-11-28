@@ -1,21 +1,29 @@
 /**
  * The background script's message router: checks each message from a
- * content script or the popup, calls the backend and answers with the
- * `{ ok, data } | { ok: false, error, status }` envelope.
+ * content script or the popup, calls the backend through the generated SDK
+ * and answers with the `{ ok, data } | { ok: false, error, status }`
+ * envelope.
  *
  * Every request body is rebuilt here from known fields only, so nothing a
  * page might add (playlist URLs, cookies, session data) can reach the
  * backend. Attempts are dropped here when "Share anonymous stats" is off.
  */
 import type {
-  ChatMessage,
+  ChatMessageIn,
   ExplainRequest,
   IngestRequest,
   Silence,
   TimeWindow,
   WeakSpotRequest,
-} from "@/lib/api-types";
-import { backend, BackendError } from "@/lib/background/backend-client";
+} from "@/lib/api-client";
+import {
+  AI_TIMEOUT_MS,
+  api,
+  BackendError,
+  callBackend,
+  DEFAULT_TIMEOUT_MS,
+  INGEST_TIMEOUT_MS,
+} from "@/lib/background/backend-client";
 import { getDedupKey } from "@/lib/identity";
 import {
   describeError,
@@ -199,7 +207,7 @@ function explainBody(value: unknown): ExplainRequest {
     invalid("request", "an object");
   }
   const messages =
-    optionalList(value.messages, "messages", (entry, index): ChatMessage => {
+    optionalList(value.messages, "messages", (entry, index): ChatMessageIn => {
       if (
         !isRecord(entry) ||
         (entry.role !== "user" && entry.role !== "assistant") ||
@@ -227,40 +235,66 @@ type Handlers = {
 };
 
 const handlers: Handlers = {
-  ingest: (message) => backend.ingestLecture(ingestBody(message)),
+  ingest: (message) => {
+    const ingestRequest = ingestBody(message);
+    return callBackend(INGEST_TIMEOUT_MS, (signal) =>
+      api.lectures.ingestLecture({ ingestRequest }, { signal }),
+    );
+  },
 
-  getQuizData: (message) =>
-    backend.getQuizData(streamId(message.tum_stream_id)),
+  getQuizData: async (message) => {
+    const tum_stream_id = streamId(message.tum_stream_id);
+    const data = await callBackend(DEFAULT_TIMEOUT_MS, (signal) =>
+      api.lectures.getQuizData({ tum_stream_id }, { signal }),
+    );
+    if (!Array.isArray(data.questions) || !Array.isArray(data.break_slots)) {
+      throw new BackendError("The quiz server sent incomplete quiz data.");
+    }
+    return data;
+  },
 
   submitAttempt: async (message) => {
-    const question = questionId(message.question_id);
+    const question_id = questionId(message.question_id);
     const attempt = attemptPayload(message.attempt);
     const { shareAnonymousStats } = await getSettings();
     if (!shareAnonymousStats) {
       return { recorded: false };
     }
-    return backend.submitAttempt(question, {
-      dedup_key: await getDedupKey(question),
-      ...attempt,
-    });
+    const dedup_key = await getDedupKey(question_id);
+    return callBackend(DEFAULT_TIMEOUT_MS, (signal) =>
+      api.analytics.submitAttempt(
+        { question_id, attemptCreate: { dedup_key, ...attempt } },
+        { signal },
+      ),
+    );
   },
 
-  rephraseQuestion: (message) =>
-    backend.rephraseQuestion(questionId(message.question_id), {
-      force_new: message.force_new === true,
-    }),
+  rephraseQuestion: (message) => {
+    const question_id = questionId(message.question_id);
+    const body = { force_new: message.force_new === true };
+    return callBackend(AI_TIMEOUT_MS, (signal) =>
+      api.questions.rephraseQuestion({ question_id, body }, { signal }),
+    );
+  },
 
-  generateWeakSpotQuestions: (message) =>
-    backend.generateWeakSpotQuestions(
-      streamId(message.tum_stream_id),
-      weakSpotBody(message.request),
-    ),
+  generateWeakSpotQuestions: (message) => {
+    const tum_stream_id = streamId(message.tum_stream_id);
+    const body = weakSpotBody(message.request);
+    return callBackend(AI_TIMEOUT_MS, (signal) =>
+      api.questions.generateWeakSpotQuestions(
+        { tum_stream_id, body },
+        { signal },
+      ),
+    );
+  },
 
-  explainPause: (message) =>
-    backend.explainLecture(
-      streamId(message.tum_stream_id),
-      explainBody(message.request),
-    ),
+  explainPause: (message) => {
+    const tum_stream_id = streamId(message.tum_stream_id);
+    const explainRequest = explainBody(message.request);
+    return callBackend(AI_TIMEOUT_MS, (signal) =>
+      api.chat.explainLecture({ tum_stream_id, explainRequest }, { signal }),
+    );
+  },
 };
 
 /** Handles one message and never throws. */

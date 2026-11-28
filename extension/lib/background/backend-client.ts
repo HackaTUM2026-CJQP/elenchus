@@ -1,35 +1,24 @@
 /**
- * The backend client. Only the background script imports it: content scripts
- * and the popup go through `sendBackgroundMessage` (see `lib/messaging.ts`).
+ * The backend, through the SDK that Hey API generates from its OpenAPI
+ * schema into `lib/api-client/` (`npm run build:api-client`). Base URL and
+ * fetch options (no cookies, no referrer, no HTTP cache) are set in
+ * `hey-api.ts`.
  *
- * Requests never carry cookies or a referrer, and every request has a
- * timeout. Method names follow the backend's OpenAPI operation IDs.
+ * Only the background script imports this module: content scripts and the
+ * popup go through `sendBackgroundMessage` (see `lib/messaging.ts`).
  */
-import type {
-  AttemptCreate,
-  AttemptRecorded,
-  ExplainOut,
-  ExplainRequest,
-  IngestRequest,
-  IngestResponse,
-  QuizDataOut,
-  RephraseOut,
-  RephraseRequest,
-  WeakSpotQuestionsOut,
-  WeakSpotRequest,
-} from "@/lib/api-types";
-import { resolveBackendUrl } from "@/lib/backend-url";
+import { ApiClient } from "@/lib/api-client";
 import { isRecord } from "@/lib/messaging";
 
-export const BACKEND_URL = resolveBackendUrl(import.meta.env.WXT_BACKEND_URL);
+export const api = new ApiClient();
 
 /** Plain reads and writes. */
-const DEFAULT_TIMEOUT_MS = 15_000;
+export const DEFAULT_TIMEOUT_MS = 15_000;
 /** Ingest asks TUM Live for the recording before it answers. */
-const INGEST_TIMEOUT_MS = 45_000;
+export const INGEST_TIMEOUT_MS = 45_000;
 /** Rephrasing, practice questions and explanations wait for the AI model
  * (the backend allows it 120 s, plus one fallback model). */
-const AI_TIMEOUT_MS = 180_000;
+export const AI_TIMEOUT_MS = 180_000;
 
 /** A failed backend call; `status` is the HTTP status when it answered. */
 export class BackendError extends Error {
@@ -42,80 +31,76 @@ export class BackendError extends Error {
   }
 }
 
-interface RequestOptions {
-  body?: unknown;
-  timeoutMs?: number;
+/** What every SDK method resolves to (it never throws): the parsed body as
+ * `data`, or `error` with the parsed error body or the exception, and the
+ * response when there was one. */
+interface SdkResult {
+  data?: unknown;
+  error?: unknown;
+  response?: Response;
 }
 
-async function request<T>(
-  method: "GET" | "POST",
-  path: string,
-  { body, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {},
-): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+/**
+ * Runs one SDK call with a timeout and returns its data, or throws a
+ * {@link BackendError} with a readable message.
+ */
+export async function callBackend<R extends SdkResult>(
+  timeoutMs: number,
+  call: (signal: AbortSignal) => Promise<R>,
+): Promise<NonNullable<R["data"]>> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let result: R;
   try {
-    let response: Response;
-    try {
-      response = await fetch(`${BACKEND_URL}${path}`, {
-        method,
-        headers:
-          body === undefined
-            ? { Accept: "application/json" }
-            : {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-              },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
-        signal: controller.signal,
-      });
-    } catch {
-      throw controller.signal.aborted
-        ? timeoutError(timeoutMs)
-        : new BackendError(
-            "Can't reach the quiz server. Is the backend running?",
-          );
-    }
-    if (!response.ok) {
-      throw new BackendError(await errorDetail(response), response.status);
-    }
-    try {
-      return (await response.json()) as T;
-    } catch {
-      throw controller.signal.aborted
-        ? timeoutError(timeoutMs)
-        : new BackendError(
-            "The quiz server sent an unreadable answer.",
-            response.status,
-          );
-    }
-  } finally {
-    clearTimeout(timer);
+    result = await call(signal);
+  } catch (error) {
+    throw toBackendError(error, undefined, timeoutMs);
   }
+  if (result.error !== undefined || result.data == null) {
+    throw toBackendError(result.error, result.response, timeoutMs);
+  }
+  return result.data;
 }
 
-function timeoutError(timeoutMs: number): BackendError {
-  return new BackendError(
-    `The quiz server did not answer within ${Math.round(timeoutMs / 1000)} seconds.`,
+function toBackendError(
+  error: unknown,
+  response: Response | undefined,
+  timeoutMs: number,
+): BackendError {
+  if (isAbort(error)) {
+    return new BackendError(
+      `The quiz server did not answer within ${Math.round(timeoutMs / 1000)} seconds.`,
+    );
+  }
+  if (!response) {
+    return new BackendError(
+      "Can't reach the quiz server. Is the backend running?",
+    );
+  }
+  if (response.ok) {
+    return new BackendError(
+      "The quiz server sent an unreadable answer.",
+      response.status,
+    );
+  }
+  return new BackendError(errorDetail(error, response.status), response.status);
+}
+
+/** The timeout fired, while waiting for the response or reading its body. */
+function isAbort(error: unknown): boolean {
+  return (
+    (error instanceof Error || error instanceof DOMException) &&
+    (error.name === "TimeoutError" || error.name === "AbortError")
   );
 }
 
-/** The readable part of a FastAPI error (`{"detail": ...}`). */
-async function errorDetail(response: Response): Promise<string> {
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
+/** The readable part of a FastAPI error body (`{"detail": ...}`). */
+function errorDetail(body: unknown, status: number): string {
   const detail = isRecord(body) ? body.detail : undefined;
   if (typeof detail === "string" && detail) {
     return detail;
   }
-  // Validation errors (422) are a list of { loc, msg }.
+  // Validation errors (422) are a list of { loc, msg }; the rejected input
+  // that comes with them is never shown.
   if (Array.isArray(detail) && isRecord(detail[0])) {
     const { loc, msg } = detail[0];
     const where = Array.isArray(loc)
@@ -125,80 +110,5 @@ async function errorDetail(response: Response): Promise<string> {
       return where ? `${where}: ${msg}` : msg;
     }
   }
-  return `The quiz server answered with HTTP ${response.status}.`;
+  return `The quiz server answered with HTTP ${status}.`;
 }
-
-function lecturePath(tumStreamId: number, rest: string): string {
-  return `/api/lectures/${tumStreamId}/${rest}`;
-}
-
-function questionPath(questionId: string, rest: string): string {
-  return `/api/questions/${encodeURIComponent(questionId)}/${rest}`;
-}
-
-export const backend = {
-  /** `lectures.ingestLecture`: idempotent; starts processing when new. */
-  ingestLecture(body: IngestRequest): Promise<IngestResponse> {
-    return request("POST", "/api/lectures/ingest", {
-      body,
-      timeoutMs: INGEST_TIMEOUT_MS,
-    });
-  },
-
-  /** `lectures.getQuizData`: 404 while the lecture is unknown. */
-  async getQuizData(tumStreamId: number): Promise<QuizDataOut> {
-    const data = await request<QuizDataOut>(
-      "GET",
-      lecturePath(tumStreamId, "quiz-data"),
-    );
-    if (
-      !isRecord(data) ||
-      !Array.isArray(data.questions) ||
-      !Array.isArray(data.break_slots)
-    ) {
-      throw new BackendError("The quiz server sent incomplete quiz data.");
-    }
-    return data;
-  },
-
-  /** `analytics.submitAttempt`. */
-  submitAttempt(
-    questionId: string,
-    body: AttemptCreate,
-  ): Promise<AttemptRecorded> {
-    return request("POST", questionPath(questionId, "attempts"), { body });
-  },
-
-  /** `questions.rephraseQuestion`: cached unless `force_new`. */
-  rephraseQuestion(
-    questionId: string,
-    body: RephraseRequest,
-  ): Promise<RephraseOut> {
-    return request("POST", questionPath(questionId, "rephrase"), {
-      body,
-      timeoutMs: AI_TIMEOUT_MS,
-    });
-  },
-
-  /** `questions.generateWeakSpotQuestions`. */
-  generateWeakSpotQuestions(
-    tumStreamId: number,
-    body: WeakSpotRequest,
-  ): Promise<WeakSpotQuestionsOut> {
-    return request("POST", lecturePath(tumStreamId, "weak-spot-questions"), {
-      body,
-      timeoutMs: AI_TIMEOUT_MS,
-    });
-  },
-
-  /** `chat.explainLecture`. */
-  explainLecture(
-    tumStreamId: number,
-    body: ExplainRequest,
-  ): Promise<ExplainOut> {
-    return request("POST", lecturePath(tumStreamId, "explain"), {
-      body,
-      timeoutMs: AI_TIMEOUT_MS,
-    });
-  },
-};

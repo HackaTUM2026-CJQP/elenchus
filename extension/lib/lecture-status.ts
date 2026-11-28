@@ -2,8 +2,11 @@
  * What the content script knows about the lecture in its tab, in the shape
  * the popup shows it (see `lib/tab-messaging.ts`).
  */
-import type { LectureStatus, QuizDataOut } from "@/lib/api-types";
+import type { QuizDataOut } from "@/lib/api-client";
 import type { LectureScore } from "@/lib/session-store";
+
+/** The backend's processing status of a lecture. */
+export type LectureStatus = QuizDataOut["status"];
 
 export type LecturePhase =
   /** Finding the player or asking the backend for the first time. */

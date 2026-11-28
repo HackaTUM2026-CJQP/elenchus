@@ -19,7 +19,7 @@ import type {
   RephraseOut,
   WeakSpotQuestionsOut,
   WeakSpotRequest,
-} from "@/lib/api-types";
+} from "@/lib/api-client";
 
 /** The envelope of every answer: data, or an error message and, when the
  * backend answered, its HTTP status. */
@@ -35,7 +35,13 @@ export type MessageFailure = Extract<MessageResult<unknown>, { ok: false }>;
  */
 export type AttemptPayload = Omit<AttemptCreate, "dedup_key">;
 
-export type IngestMessage = { type: "ingest" } & IngestRequest;
+/** The recording to ingest (the backend also accepts a lecture URL, which
+ * the extension never needs) and hints from TUM Live's watch response. */
+export type IngestMessage = {
+  type: "ingest";
+  course_slug: string;
+  tum_stream_id: number;
+} & Pick<IngestRequest, "title" | "duration_sec" | "silences">;
 
 export interface GetQuizDataMessage {
   type: "getQuizData";
