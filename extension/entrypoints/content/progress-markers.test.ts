@@ -24,6 +24,13 @@ describe("markerPositions", () => {
     ]);
   });
 
+  it("puts a quiz slightly past the reported duration at the end", () => {
+    // PlaybackTracker.ended still opens it when the video ends.
+    expect(markerPositions([{ atSec: 2401.5, upcoming: true }], 2400)).toEqual([
+      { leftPercent: 100, upcoming: true },
+    ]);
+  });
+
   it("leaves out quizzes outside the video", () => {
     // Before a cut-off start (negative player time) or past the end.
     expect(

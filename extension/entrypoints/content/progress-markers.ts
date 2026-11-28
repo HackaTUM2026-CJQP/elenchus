@@ -9,6 +9,8 @@
  * player. The layer takes no clicks: seeking works as before. It sits outside
  * our shadow root, so it is styled inline.
  */
+import { MAX_NATURAL_STEP_SEC } from "@/lib/quiz/playback";
+
 import type { PlayerTracker } from "./player";
 import type { ContentState, QuizMarker, Store } from "./store";
 
@@ -31,8 +33,9 @@ export interface MarkerPosition {
 }
 
 /** Where the marks go on the bar of a video that is `durationSec` long;
- * none while the duration is unknown. Quizzes outside the video (before a
- * cut-off start) are left out. */
+ * none while the duration is unknown. Quizzes before a cut-off start are left
+ * out; one slightly past the reported duration still pauses the video at its
+ * end (`PlaybackTracker.ended`), so it goes at the end of the bar. */
 export function markerPositions(
   markers: readonly QuizMarker[],
   durationSec: number,
@@ -41,9 +44,12 @@ export function markerPositions(
     return [];
   }
   return markers
-    .filter((marker) => marker.atSec >= 0 && marker.atSec <= durationSec)
+    .filter(
+      (marker) =>
+        marker.atSec >= 0 && marker.atSec <= durationSec + MAX_NATURAL_STEP_SEC,
+    )
     .map((marker) => ({
-      leftPercent: (marker.atSec / durationSec) * 100,
+      leftPercent: (Math.min(marker.atSec, durationSec) / durationSec) * 100,
       upcoming: marker.upcoming,
     }));
 }
