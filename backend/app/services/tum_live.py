@@ -39,7 +39,7 @@ PLAYLIST_HOST_SUFFIXES = tuple(f".{host}" for host in sorted(PLAYLIST_HOSTS))
 MAX_PLAYLIST_URL_LENGTH = 4096
 
 # A generic client name: no personal data, no contact address.
-USER_AGENT = "tumlive-active-recall-backend/1.0"
+USER_AGENT = "elenchus-backend/1.0"
 
 SLUG_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}"
 _WATCH_PATH_RE = re.compile(

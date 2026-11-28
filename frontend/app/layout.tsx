@@ -24,8 +24,8 @@ const fontMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Lecturer Dashboard · TUM Live Active Recall",
-    template: "%s · TUM Live Active Recall",
+    default: "Lecturer Dashboard · Elenchus",
+    template: "%s · Elenchus",
   },
   description:
     "Inspect, verify and curate the active-recall questions of your TUM Live lectures and see anonymous student analytics.",

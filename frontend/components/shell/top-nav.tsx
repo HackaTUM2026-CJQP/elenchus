@@ -41,7 +41,7 @@ export function TopNav() {
           </span>
           <span className="flex flex-col leading-none">
             <span className="text-sm font-semibold tracking-tight">
-              Active Recall
+              Elenchus
             </span>
             <span className="mt-0.5 text-[0.6875rem] text-topbar-muted max-sm:hidden">
               TUM Live · Lecturers

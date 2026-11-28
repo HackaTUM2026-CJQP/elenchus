@@ -45,8 +45,8 @@ const PRIVACY_POINTS: string[] = [
 ];
 
 const PIN_STEPS = import.meta.env.FIREFOX
-  ? "Click the puzzle-piece Extensions button in the toolbar, open the gear menu next to TUM Live Active Recall and choose “Pin to Toolbar”."
-  : "Click the puzzle-piece Extensions button in the toolbar, then the pin next to TUM Live Active Recall.";
+  ? "Click the puzzle-piece Extensions button in the toolbar, open the gear menu next to Elenchus and choose “Pin to Toolbar”."
+  : "Click the puzzle-piece Extensions button in the toolbar, then the pin next to Elenchus.";
 
 export default function App() {
   return (
@@ -55,9 +55,7 @@ export default function App() {
         <img src="/icon/48.png" alt="" className="size-10" />
         <div>
           <p className="text-sm text-muted-foreground">Welcome to</p>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            TUM Live Active Recall
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Elenchus</h1>
         </div>
       </header>
 

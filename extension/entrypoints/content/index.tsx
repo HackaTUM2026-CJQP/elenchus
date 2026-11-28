@@ -116,7 +116,7 @@ export default defineContentScript({
 
     let currentPlayer: PlayerRef | null = null;
     const ui = await createShadowRootUi<Root>(ctx, {
-      name: "tumlive-active-recall",
+      name: "elenchus-quiz",
       position: "inline",
       anchor: () => currentPlayer?.container ?? null,
       append: "last",

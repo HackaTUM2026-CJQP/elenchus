@@ -2,7 +2,7 @@
 
 **Turning passive lecture recordings into interactive active-recall sessions—with zero setup for students and actionable topic analytics for lecturers.**
 
-Built for **HackaTUM 2026 (Reply Challenge)**, **TUM Live Active Recall** tackles a core challenge at TUM: roughly 80% of students watch lecture recordings online via TUM Live rather than attending in person, often losing focus after 20–25 minutes. Instead of letting recordings play passively, our system intelligently pauses at natural speech and topic breaks to test understanding, explain confusing moments on demand, and show lecturers exactly where students struggle.
+Built for **HackaTUM 2026 (Reply Challenge)**, **Elenchus** tackles a core challenge at TUM: roughly 80% of students watch lecture recordings online via TUM Live rather than attending in person, often losing focus after 20–25 minutes. Instead of letting recordings play passively, our system intelligently pauses at natural speech and topic breaks to test understanding, explain confusing moments on demand, and show lecturers exactly where students struggle.
 
 ---
 
