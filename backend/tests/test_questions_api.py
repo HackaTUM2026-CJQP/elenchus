@@ -317,6 +317,10 @@ class TestListingAndQuizData:
             "skipped": 0,
             "rewatched_before_answer": 0,
             "choice_counts": [0, 0, 0, 0],
+            "thumbs_up": 0,
+            "thumbs_down": 0,
+            "downvote_reasons": [],
+            "downvote_comments": [],
         }
 
     @pytest.mark.parametrize(

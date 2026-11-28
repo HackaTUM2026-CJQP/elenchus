@@ -14,7 +14,7 @@ import {
   phaseFromQuizData,
   type LectureStatusSnapshot,
 } from "@/lib/lecture-status";
-import { sendBackgroundMessage } from "@/lib/messaging";
+import { sendBackgroundMessage, type FeedbackPayload } from "@/lib/messaging";
 import { PlaybackTracker } from "@/lib/quiz/playback";
 import {
   answerQuestion,
@@ -34,12 +34,14 @@ import {
   type PlannedQuiz,
 } from "@/lib/quiz/scheduler";
 import {
+  clearQuestionFeedback,
   computeLectureScore,
   emptyLectureSession,
   finishQuizBlock,
   getLectureSession,
   markSummaryShown,
   recordAnswer,
+  recordQuestionFeedback,
   startQuizBlock,
   storeRephrase,
   watchLectureSession,
@@ -674,6 +676,51 @@ export class LectureController implements ContentActions {
     }).then((result) => {
       if (!result.ok) {
         console.warn("Could not share the anonymous answer:", result.error);
+      }
+    });
+  }
+
+  submitFeedback(questionId: string, feedback: FeedbackPayload): void {
+    const reason = feedback.vote === "down" ? (feedback.reason ?? null) : null;
+    const trimmedComment =
+      feedback.vote === "down" && feedback.comment
+        ? feedback.comment.trim() || null
+        : null;
+    void recordQuestionFeedback(this.ref.tumStreamId, {
+      questionId,
+      vote: feedback.vote,
+      reason,
+      comment: trimmedComment,
+    }).then(
+      (session) => this.applySession(session),
+      (error: unknown) => console.error("Could not save feedback:", error),
+    );
+    void sendBackgroundMessage({
+      type: "submitFeedback",
+      question_id: questionId,
+      feedback: {
+        vote: feedback.vote,
+        reason,
+        comment: trimmedComment,
+      },
+    }).then((result) => {
+      if (!result.ok) {
+        console.warn("Could not send question feedback:", result.error);
+      }
+    });
+  }
+
+  clearFeedback(questionId: string): void {
+    void clearQuestionFeedback(this.ref.tumStreamId, questionId).then(
+      (session) => this.applySession(session),
+      (error: unknown) => console.error("Could not clear feedback:", error),
+    );
+    void sendBackgroundMessage({
+      type: "deleteFeedback",
+      question_id: questionId,
+    }).then((result) => {
+      if (!result.ok) {
+        console.warn("Could not clear question feedback:", result.error);
       }
     });
   }

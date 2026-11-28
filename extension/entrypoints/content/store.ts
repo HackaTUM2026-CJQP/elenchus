@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { QuizDataOut } from "@/lib/api-client";
+import type { FeedbackPayload } from "@/lib/messaging";
 import type { QuizFlowState } from "@/lib/quiz/quiz-flow";
 import type { LectureSession } from "@/lib/session-store";
 
@@ -44,6 +45,8 @@ export interface ContentActions {
   closeSummary(): void;
   /** Jumps the player to a recording second (summary timestamps). */
   seekToRecording(recordingSec: number): void;
+  submitFeedback(questionId: string, feedback: FeedbackPayload): void;
+  clearFeedback(questionId: string): void;
 }
 
 export interface Store<T> {

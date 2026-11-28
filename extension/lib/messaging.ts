@@ -13,6 +13,9 @@ import type {
   AttemptRecorded,
   ExplainOut,
   ExplainRequest,
+  FeedbackCounts,
+  FeedbackCreate,
+  FeedbackRecorded,
   IngestRequest,
   IngestResponse,
   QuizDataOut,
@@ -34,6 +37,9 @@ export type MessageFailure = Extract<MessageResult<unknown>, { ok: false }>;
  * turned off "Share anonymous stats".
  */
 export type AttemptPayload = Omit<AttemptCreate, "dedup_key">;
+
+/** Thumbs-up / thumbs-down feedback as the content script reports it. */
+export type FeedbackPayload = Omit<FeedbackCreate, "dedup_key">;
 
 /**
  * The recording to ingest (the backend also accepts a lecture URL, which
@@ -62,6 +68,17 @@ export interface SubmitAttemptMessage {
   attempt: AttemptPayload;
 }
 
+export interface SubmitFeedbackMessage {
+  type: "submitFeedback";
+  question_id: string;
+  feedback: FeedbackPayload;
+}
+
+export interface DeleteFeedbackMessage {
+  type: "deleteFeedback";
+  question_id: string;
+}
+
 export interface RephraseQuestionMessage {
   type: "rephraseQuestion";
   question_id: string;
@@ -84,6 +101,8 @@ export type BackgroundMessage =
   | IngestMessage
   | GetQuizDataMessage
   | SubmitAttemptMessage
+  | SubmitFeedbackMessage
+  | DeleteFeedbackMessage
   | RephraseQuestionMessage
   | GenerateWeakSpotQuestionsMessage
   | ExplainPauseMessage;
@@ -95,6 +114,8 @@ export interface BackgroundResponses {
   ingest: IngestResponse;
   getQuizData: QuizDataOut;
   submitAttempt: AttemptRecorded;
+  submitFeedback: FeedbackRecorded;
+  deleteFeedback: FeedbackCounts;
   rephraseQuestion: RephraseOut;
   generateWeakSpotQuestions: WeakSpotQuestionsOut;
   explainPause: ExplainOut;
@@ -104,6 +125,8 @@ export const BACKGROUND_MESSAGE_TYPES: readonly BackgroundMessageType[] = [
   "ingest",
   "getQuizData",
   "submitAttempt",
+  "submitFeedback",
+  "deleteFeedback",
   "rephraseQuestion",
   "generateWeakSpotQuestions",
   "explainPause",

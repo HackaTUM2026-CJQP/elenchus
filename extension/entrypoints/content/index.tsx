@@ -99,6 +99,9 @@ export default defineContentScript({
       closeSummary: () => page?.controller.closeSummary(),
       seekToRecording: (recordingSec) =>
         page?.controller.seekToRecording(recordingSec),
+      submitFeedback: (questionId, feedback) =>
+        page?.controller.submitFeedback(questionId, feedback),
+      clearFeedback: (questionId) => page?.controller.clearFeedback(questionId),
     };
 
     let currentPlayer: PlayerRef | null = null;

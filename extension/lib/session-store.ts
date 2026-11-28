@@ -7,7 +7,7 @@
  * One storage key per lecture: `local:lecture-session:<tum_stream_id>`.
  */
 
-import type { RephraseOut } from "@/lib/api-client";
+import type { FeedbackCreate, RephraseOut } from "@/lib/api-client";
 
 export const SESSION_VERSION = 1;
 
@@ -50,6 +50,14 @@ export interface RetryRecord {
   answeredAt: number;
 }
 
+export interface QuestionFeedbackRecord {
+  questionId: string;
+  vote: FeedbackCreate["vote"];
+  reason: NonNullable<FeedbackCreate["reason"]> | null;
+  comment: string | null;
+  updatedAt: number;
+}
+
 export interface LectureSession {
   version: typeof SESSION_VERSION;
   tumStreamId: number;
@@ -61,6 +69,8 @@ export interface LectureSession {
   /** Freshly worded variants of wrongly answered questions, requested from
    * the backend right after the wrong answer, for "Retry mistakes". */
   rephrases: Record<string, RephraseOut>;
+  /** Student's optional thumbs-up / thumbs-down feedback per question ID. */
+  feedback: Record<string, QuestionFeedbackRecord>;
   /** When the end-of-lecture summary opened by itself, so it does so once. */
   summaryShownAt: number | null;
   updatedAt: number;
@@ -92,6 +102,7 @@ export function emptyLectureSession(tumStreamId: number): LectureSession {
     answers: {},
     retries: {},
     rephrases: {},
+    feedback: {},
     summaryShownAt: null,
     updatedAt: 0,
   };
@@ -117,6 +128,10 @@ function normalizeSession(tumStreamId: number, raw: unknown): LectureSession {
     rephrases:
       typeof value.rephrases === "object" && value.rephrases
         ? value.rephrases
+        : {},
+    feedback:
+      typeof value.feedback === "object" && value.feedback
+        ? value.feedback
         : {},
     summaryShownAt:
       typeof value.summaryShownAt === "number" ? value.summaryShownAt : null,
@@ -230,6 +245,27 @@ export function storeRephrase(
 ): Promise<LectureSession> {
   return updateLectureSession(tumStreamId, (session) => {
     session.rephrases[rephrase.question_id] = rephrase;
+  });
+}
+
+export function recordQuestionFeedback(
+  tumStreamId: number,
+  feedback: Omit<QuestionFeedbackRecord, "updatedAt">,
+): Promise<LectureSession> {
+  return updateLectureSession(tumStreamId, (session) => {
+    session.feedback[feedback.questionId] = {
+      ...feedback,
+      updatedAt: Date.now(),
+    };
+  });
+}
+
+export function clearQuestionFeedback(
+  tumStreamId: number,
+  questionId: string,
+): Promise<LectureSession> {
+  return updateLectureSession(tumStreamId, (session) => {
+    delete session.feedback[questionId];
   });
 }
 
