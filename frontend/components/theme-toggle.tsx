@@ -3,27 +3,28 @@
 import { MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 
-import { SidebarMenuButton } from "@/components/ui/sidebar";
+import { Button } from "@/components/ui/button";
+
+import { cn } from "@/lib/utils";
 
 /**
- * Switches between light and dark mode from the sidebar. Both icons and
- * labels are rendered and CSS shows the right ones, so the server markup
- * never depends on the client's theme.
+ * Switches between light and dark mode. Both icons are rendered and CSS shows
+ * the right one, so the server markup never depends on the client's theme.
  */
-export function ThemeToggle() {
+export function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
 
   return (
-    <SidebarMenuButton
-      tooltip="Toggle dark mode (D)"
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Toggle dark mode"
       title="Toggle dark mode (D)"
-      className="text-sidebar-foreground"
+      className={cn(className)}
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
     >
-      <MoonIcon className="dark:hidden" aria-hidden />
       <SunIcon className="hidden dark:block" aria-hidden />
-      <span className="dark:hidden">Dark mode</span>
-      <span className="hidden dark:inline">Light mode</span>
-    </SidebarMenuButton>
+      <MoonIcon className="dark:hidden" aria-hidden />
+    </Button>
   );
 }
