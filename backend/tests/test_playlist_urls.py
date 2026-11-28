@@ -22,10 +22,12 @@ from app.services.tum_live import (
     PlaylistUrlError,
     ViewPlaylists,
     check_playlist_url,
+    playlist_belongs_to,
     probe_playlist_duration,
 )
 from tests.helpers import (
-    SILENCES_76593,
+    ITP_SLUG,
+    SYNTHETIC_SILENCES,
     FakeTumLive,
     RecordingTranscriber,
     count,
@@ -34,11 +36,11 @@ from tests.helpers import (
     playlist_url,
     stored_text,
     wait_until_idle,
-    watch_76593,
+    watch_55140,
 )
 
-SLUG = "950942542"
-STREAM = 76593
+SLUG = ITP_SLUG
+STREAM = 55140
 TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySUQiOjQyfQ.c2lnbmF0dXJl"
 
 
@@ -57,19 +59,19 @@ def viewer_urls(
 
 
 def ingest_body(**extra: Any) -> dict[str, Any]:
-    """The extension's ingest request for lecture 76593."""
+    """The extension's ingest request for lecture 55140."""
     return {
         "course_slug": SLUG,
         "tum_stream_id": STREAM,
-        "title": "Lecture: Nov 24, 2026",
-        "silences": SILENCES_76593,
+        "title": "W10U05 Regular expressions",
+        "silences": SYNTHETIC_SILENCES,
         **extra,
     }
 
 
 class RecordingMediaSource(MockMediaSource):
     """The mock media source, recording the playlist each call was given.
-    ``hold_first_audio`` makes the first audio extraction wait for ``release``."""
+    `hold_first_audio` makes the first audio extraction wait for `release`."""
 
     def __init__(
         self, *, hold_first_audio: bool = False, fail_for: str | None = None
@@ -121,7 +123,7 @@ def transcriber() -> RecordingTranscriber:
 
 @pytest.fixture
 def login_only(fake_tum_live: FakeTumLive) -> FakeTumLive:
-    """76593 as a course that needs a login: TUM Live answers the backend's
+    """55140 as a course that needs a login: TUM Live answers the backend's
     anonymous watch request with 403, but serves the student's playlists."""
     fake_tum_live.add_watch(SLUG, STREAM, {}, status=403)
     fake_tum_live.add_playlists(hls_playlists(viewer_url("COMBINED"), 7799.0))
@@ -313,7 +315,7 @@ def test_ingestion_reads_the_recording_with_the_students_playlists(
 
     data = quiz_data(client)
     assert data["status"] == "completed", data["error_message"]
-    assert data["title"] == "Lecture: Nov 24, 2026"
+    assert data["title"] == "W10U05 Regular expressions"
     # The length came from the student's playlist, the speech from the hints.
     assert data["duration_sec"] == 7799
     assert (data["speech_start_sec"], data["speech_end_sec"]) == (1535, 5787)
@@ -347,7 +349,7 @@ def test_slides_fall_back_to_the_combined_view(
 def test_students_views_take_precedence_over_the_anonymous_ones(
     client: TestClient, fake_tum_live: FakeTumLive, media: RecordingMediaSource
 ) -> None:
-    fake_tum_live.add_watch(SLUG, STREAM, watch_76593())
+    fake_tum_live.add_watch(SLUG, STREAM, watch_55140())
     body = ingest_body(playlist_urls=viewer_urls(kinds=("PRESENTATION",)))
     assert client.post("/api/lectures/ingest", json=body).status_code == 202
     wait_until_idle()
@@ -361,7 +363,7 @@ def test_students_views_take_precedence_over_the_anonymous_ones(
 def test_without_playlist_urls_the_anonymous_watch_response_is_used(
     client: TestClient, fake_tum_live: FakeTumLive, media: RecordingMediaSource
 ) -> None:
-    fake_tum_live.add_watch(SLUG, STREAM, watch_76593())
+    fake_tum_live.add_watch(SLUG, STREAM, watch_55140())
     assert client.post("/api/lectures/ingest", json=ingest_body()).status_code == 202
     wait_until_idle()
     assert quiz_data(client)["status"] == "completed"
@@ -394,6 +396,66 @@ def test_login_only_recording_without_playlists_fails_clearly_and_is_retried_wit
     wait_until_idle()
     assert quiz_data(client)["status"] == "completed"
     assert media.audio_urls == [viewer_url("COMBINED")] * 3
+
+
+# Playlists of another recording (the approval is per course)
+
+
+@pytest.mark.parametrize(
+    ("path", "belongs"),
+    [
+        (f"/vod/{STREAM}/STREAM_VERSION_COMBINED/playlist.m3u8", True),
+        (f"/vod/{SLUG}_2024_12_18_15_50COMB.mp4/playlist.m3u8", True),
+        ("/vod/99999/STREAM_VERSION_COMBINED/playlist.m3u8", False),
+        ("/vod/WiSe26Other_2026_01_01_10_00COMB.mp4/playlist.m3u8", False),
+        (f"/vod/{SLUG}2024_12_18COMB.mp4/playlist.m3u8", False),
+        (f"/vod/{STREAM}0/STREAM_VERSION_COMBINED/playlist.m3u8", False),
+        (f"/hls/{STREAM}/playlist.m3u8", False),
+        ("/vod/", False),
+    ],
+)
+def test_playlist_belongs_to_its_stream_or_course(path: str, belongs: bool) -> None:
+    url = f"https://edge.live.rbg.tum.de{path}?jwt={TOKEN}"
+    assert playlist_belongs_to(url, SLUG, STREAM) is belongs
+
+
+def other_recording(kind: str = "COMBINED") -> str:
+    return (
+        f"https://edge.live.rbg.tum.de/vod/99999/STREAM_VERSION_{kind}/"
+        f"playlist.m3u8?jwt={TOKEN}"
+    )
+
+
+def test_playlists_of_another_recording_are_refused(
+    client: TestClient,
+    db: Connection[DictRow],
+    login_only: FakeTumLive,
+    media: RecordingMediaSource,
+) -> None:
+    # A login-only lecture of the approved course with another stream's audio.
+    response = client.post(
+        "/api/lectures/ingest",
+        json=ingest_body(playlist_urls={"combined": other_recording()}),
+    )
+    assert response.status_code == 400
+    assert "don't belong to this recording" in response.json()["detail"]
+    assert TOKEN not in response.text
+    assert count(db, "SELECT count(*) FROM lectures") == 0
+    assert media.audio_urls == []
+
+
+def test_a_known_lecture_refuses_playlists_of_another_recording(
+    client: TestClient, fake_tum_live: FakeTumLive, media: RecordingMediaSource
+) -> None:
+    fake_tum_live.add_watch(SLUG, STREAM, watch_55140())
+    assert client.post("/api/lectures/ingest", json=ingest_body()).status_code == 202
+    wait_until_idle()
+    mixed = viewer_urls(kinds=("COMBINED",)) | {"camera": other_recording("CAMERA")}
+    response = client.post(
+        "/api/lectures/ingest", json=ingest_body(playlist_urls=mixed)
+    )
+    assert response.status_code == 400
+    assert not ingestion.holds_viewer_playlists(STREAM)
 
 
 def test_a_later_ingest_call_refreshes_the_running_jobs_playlists(
@@ -498,7 +560,7 @@ def test_a_finished_lecture_does_not_keep_playlists(
 def test_a_live_stream_is_not_processed_even_with_playlists(
     client: TestClient, fake_tum_live: FakeTumLive, media: RecordingMediaSource
 ) -> None:
-    fake_tum_live.add_watch(SLUG, STREAM, watch_76593(live_now=True))
+    fake_tum_live.add_watch(SLUG, STREAM, watch_55140(live_now=True))
     response = client.post(
         "/api/lectures/ingest", json=ingest_body(playlist_urls=viewer_urls())
     )
@@ -511,7 +573,7 @@ def test_a_live_stream_is_not_processed_even_with_playlists(
 
 def test_tum_live_module_never_reprs_signed_urls() -> None:
     metadata = tum_live.parse_watch_response(
-        watch_76593(), tum_live.LectureRef(SLUG, STREAM)
+        watch_55140(), tum_live.LectureRef(SLUG, STREAM)
     )
     assert "signed-test-token" not in repr(metadata)
     assert "signed-test-token" not in repr(metadata.playlists)

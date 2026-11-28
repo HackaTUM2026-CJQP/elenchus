@@ -3,14 +3,14 @@
 The backend asks TUM Live's watch endpoint without any session: no cookies, no
 student data, only the course slug and stream ID. That answers for public
 recordings only. For courses that need a login, the extension sends the signed
-``playlistUrl`` of each view from the student's own watch response (team
-decision, see ``.agents/skills/tum-live``). Signed playlist URLs, from either
+`playlistUrl` of each view from the student's own watch response (team
+decision, see `.agents/skills/tum-live`). Signed playlist URLs, from either
 source, are used in memory only: never stored, logged unredacted or returned.
 
-Only ``live.rbg.tum.de`` and ``tum.live`` lecture URLs are accepted, and only
+Only `live.rbg.tum.de` and `tum.live` lecture URLs are accepted, and only
 the slug and stream ID are taken from them: every API request goes to
-``settings.tum_live_base_url``. Playlist URLs from clients must be https URLs
-on ``live.rbg.tum.de``, ``tum.live`` or their subdomains, so a client can't
+`settings.tum_live_base_url`. Playlist URLs from clients must be https URLs
+on `live.rbg.tum.de`, `tum.live` or their subdomains, so a client can't
 make the backend fetch anything else.
 """
 
@@ -89,7 +89,7 @@ class PlaylistUrlError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class LectureRef:
-    """A recording as addressed in TUM Live's URLs: ``/w/<course_slug>/<id>``."""
+    """A recording as addressed in TUM Live's URLs: `/w/<course_slug>/<id>`."""
 
     course_slug: str
     tum_stream_id: int
@@ -109,10 +109,10 @@ VIEWER_ACCESS_HINT = (
 
 
 def parse_lecture_url(url: str) -> LectureRef:
-    """Parse ``https://live.rbg.tum.de/w/<slug>/<streamId>[/<version>]`` (or
-    ``tum.live``), with an optional query or fragment and an optional scheme.
+    """Parse `https://live.rbg.tum.de/w/<slug>/<streamId>[/<version>]` (or
+    `tum.live`), with an optional query or fragment and an optional scheme.
 
-    Raises ``LectureUrlError`` for anything else.
+    Raises `LectureUrlError` for anything else.
     """
     expected = (
         "Expected a TUM Live recording URL such as "
@@ -150,9 +150,9 @@ def parse_lecture_url(url: str) -> LectureRef:
 
 
 def check_playlist_url(url: str) -> str:
-    """``url`` if it is an https URL on ``live.rbg.tum.de``, ``tum.live`` or a
+    """`url` if it is an https URL on `live.rbg.tum.de`, `tum.live` or a
     subdomain of either (default port, no user info), else
-    ``PlaylistUrlError``."""
+    `PlaylistUrlError`."""
     if not url or len(url) > MAX_PLAYLIST_URL_LENGTH:
         raise PlaylistUrlError(
             f"A playlist URL must be 1 to {MAX_PLAYLIST_URL_LENGTH} characters long."
@@ -168,8 +168,8 @@ def check_playlist_url(url: str) -> str:
 
 
 def is_tum_live_media_url(url: str) -> bool:
-    """Whether ``url`` is an https URL on a TUM Live host (see
-    ``check_playlist_url``)."""
+    """Whether `url` is an https URL on a TUM Live host (see
+    `check_playlist_url`)."""
     try:
         parts = urlsplit(url)
         port = parts.port
@@ -185,12 +185,29 @@ def is_tum_live_media_url(url: str) -> bool:
     )
 
 
+def playlist_belongs_to(url: str, course_slug: str, tum_stream_id: int) -> bool:
+    """Whether a signed recording playlist is one of this stream's (path
+    `/vod/<stream ID>/...`) or one of this course's (older recordings:
+    `/vod/<course slug>_<date><view>.mp4/...`). TUM Live signs the path, so a
+    playlist of another stream or course fails this check."""
+    try:
+        segments = urlsplit(url).path.split("/")
+    except ValueError:
+        return False
+    if len(segments) < 4 or segments[0] != "" or segments[1] != "vod":
+        return False
+    first = segments[2]
+    return first == str(tum_stream_id) or (
+        bool(course_slug) and first.startswith(f"{course_slug}_")
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ViewPlaylists:
-    """HLS playlist URLs by view kind (``COMBINED``, ``PRESENTATION``,
-    ``CAMERA``). TUM Live signs them for one viewer (a JWT with the TUM Live
+    """HLS playlist URLs by view kind (`COMBINED`, `PRESENTATION`,
+    `CAMERA`). TUM Live signs them for one viewer (a JWT with the TUM Live
     user ID, valid for 7 hours): keep them in memory only and never store, log
-    or return them. ``repr`` shows only the view kinds."""
+    or return them. `repr` shows only the view kinds."""
 
     urls: Mapping[str, str] = field(
         default_factory=lambda: MappingProxyType({}), repr=False
@@ -198,7 +215,7 @@ class ViewPlaylists:
 
     @classmethod
     def of(cls, urls: Mapping[str, str | None]) -> ViewPlaylists:
-        """From ``{kind: url}``; empty URLs and unknown kinds are left out."""
+        """From `{kind: url}`; empty URLs and unknown kinds are left out."""
         return cls(
             MappingProxyType(
                 {kind: url for kind, url in urls.items() if kind in VIEW_KINDS and url}
@@ -212,8 +229,15 @@ class ViewPlaylists:
     def __bool__(self) -> bool:
         return bool(self.urls)
 
+    def belong_to(self, course_slug: str, tum_stream_id: int) -> bool:
+        """Whether every playlist is this stream's (see `playlist_belongs_to`)."""
+        return all(
+            playlist_belongs_to(url, course_slug, tum_stream_id)
+            for url in self.urls.values()
+        )
+
     def first(self, *kinds: str) -> str | None:
-        """The playlist of the first available view among ``kinds``."""
+        """The playlist of the first available view among `kinds`."""
         for kind in kinds:
             url = self.urls.get(kind)
             if url:
@@ -230,7 +254,7 @@ class ViewPlaylists:
         return self.first(PRESENTATION, COMBINED)
 
     def over(self, fallback: ViewPlaylists | None) -> ViewPlaylists:
-        """These playlists, with views only ``fallback`` has added."""
+        """These playlists, with views only `fallback` has added."""
         if not fallback:
             return self
         return ViewPlaylists(MappingProxyType({**fallback.urls, **self.urls}))
@@ -277,7 +301,7 @@ class WatchMetadata:
 
     def unplayable_reason(self, *, has_viewer_playlists: bool = False) -> str | None:
         """Why this recording can't be processed, or None if it can.
-        ``has_viewer_playlists``: a student's extension sent the signed
+        `has_viewer_playlists`: a student's extension sent the signed
         playlist URLs, so neither a private flag nor missing views of this
         (anonymous) answer stop processing."""
         if self.live_now:
@@ -298,10 +322,10 @@ class WatchMetadata:
 
 
 def fetch_watch_metadata(ref: LectureRef) -> WatchMetadata:
-    """``GET /api/v2/streams/{slug}/{id}/watch`` without a session.
+    """`GET /api/v2/streams/{slug}/{id}/watch` without a session.
 
-    Raises ``TumLiveNotFoundError`` (unknown stream or wrong slug),
-    ``TumLiveAccessDeniedError`` (not public) or ``TumLiveUnavailableError``.
+    Raises `TumLiveNotFoundError` (unknown stream or wrong slug),
+    `TumLiveAccessDeniedError` (not public) or `TumLiveUnavailableError`.
     """
     url = (
         f"{settings.tum_live_base_url}/api/v2/streams/"
@@ -401,8 +425,8 @@ def parse_watch_response(data: Mapping[str, Any], ref: LectureRef) -> WatchMetad
 
 
 def fetch_sections(ref: LectureRef) -> tuple[Section, ...]:
-    """The chapters the lecturer set (``GET /api/v2/streams/{slug}/{id}/
-    sections``, without a session), sorted by start. Empty when there are none
+    """The chapters the lecturer set (`GET /api/v2/streams/{slug}/{id}/
+    sections`, without a session), sorted by start. Empty when there are none
     or TUM Live doesn't answer: sections only refine the pause points."""
     url = (
         f"{settings.tum_live_base_url}/api/v2/streams/"
@@ -427,7 +451,7 @@ def fetch_sections(ref: LectureRef) -> tuple[Section, ...]:
 
 def parse_sections(data: Any) -> tuple[Section, ...]:
     """Sections from the sections response, read defensively. Start times
-    come as ``startHours``/``startMinutes``/``startSeconds`` (possibly as
+    come as `startHours`/`startMinutes`/`startSeconds` (possibly as
     strings, and left out when zero), in seconds into the recording."""
     starts: dict[float, Section] = {}
     for item in _as_list(_as_mapping(data).get("sections")):
@@ -446,8 +470,8 @@ def parse_sections(data: Any) -> tuple[Section, ...]:
 
 
 def probe_playlist_duration(playlist_url: str) -> float | None:
-    """The recording's length from its HLS playlist (sum of ``#EXTINF``), for
-    streams whose watch response has no ``duration`` yet. None on any problem.
+    """The recording's length from its HLS playlist (sum of `#EXTINF`), for
+    streams whose watch response has no `duration` yet. None on any problem.
     """
     if "{{" in playlist_url:
         return None  # a {{quality}} template only the edge expands

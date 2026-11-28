@@ -1,39 +1,42 @@
-"""Seed the demo lectures: ``uv run python -m scripts.seed_demo``.
+"""Seed the demo lectures: `uv run python -m scripts.seed_demo`.
 
-DEMO DATA. Each ``*.json`` file in ``scripts/demo_data/`` describes one TUM
+DEMO DATA. Each `*.json` file in `scripts/demo_data/` describes one TUM
 Live lecture with everything the pipeline would store for it: course and
 lecture metadata, transcript segments, slide notes, break slots, questions
 with cached rephrasings, and anonymous attempts. Course and recording
 metadata (title, duration, silences) are TUM Live's real values in every
-shipped file. ``lecture_76593.json`` is real pipeline output (faster-whisper
+shipped file. The only shipped file, `lecture_54307.json` ("W06U04 Error
+handling" of Introduction to Programming, WS 2024/25, the one course whose
+lecturer approved processing), is real pipeline output (faster-whisper
 transcript, Bedrock slide notes, break slots, questions and a rephrasing)
-with demo attempts and lecturer flags carried over; in ``lecture_75078.json``
-the slide notes follow the real slides, the transcript is a written
-paraphrase, and questions and attempts are invented. A file says so in its
-``notice`` and ``origin`` fields.
+with invented attempts, lecturer flags and one lecturer-written question. A
+file says so in its `notice` and `origin` fields.
 
 The loader is generic: any file in this format is seeded, so a lecture's file
-can be replaced with real pipeline output (``python -m scripts.export_demo``
+can be replaced with real pipeline output (`python -m scripts.export_demo`
 writes one from the database).
 
 Behavior:
 
 - Idempotent and stable: lecture, question and rephrasing IDs are UUIDv5s of
-  the stream ID and the question's ``key``, attempts are keyed by a
-  deterministic ``dedup_key``, rows are upserted (``ON CONFLICT``) and child
+  the stream ID and the question's `key`, attempts are keyed by a
+  deterministic `dedup_key`, rows are upserted (`ON CONFLICT`) and child
   rows are only rewritten when they differ, so a second run changes nothing.
 - Reset: a seeded lecture ends up exactly as its file describes it; lecturer
   edits, extra questions and attempts on demo questions are undone.
 - Safe: a lecture imported through the pipeline (its ID isn't the demo ID) is
-  left alone unless ``--force`` is given, which replaces it.
+  left alone unless `--force` is given, which replaces it.
+- Approved courses only: seeding never enables a course. A lecture whose
+  course isn't `allowed_for_processing` (the migrations approve
+  Introduction to Programming, WS 2024/25) stops the run with an error.
 - One transaction, no network access, well under 2 seconds.
 
-Usage (from ``backend/``)::
+Usage (from `backend/`)::
 
     uv run python -m scripts.seed_demo                # every demo lecture
-    uv run python -m scripts.seed_demo --only 75078   # selected streams
+    uv run python -m scripts.seed_demo --only 54307   # selected streams
     uv run python -m scripts.seed_demo --force        # also replace live imports
-    uv run python -m scripts.seed_demo --remove --only 76593   # delete demo rows
+    uv run python -m scripts.seed_demo --remove --only 54307   # delete demo rows
 
 File format (keys not listed here are rejected)::
 
@@ -290,7 +293,7 @@ def demo_rephrase_id(tum_stream_id: int, key: str, index: int) -> uuid.UUID:
 
 
 def demo_dedup_key(question_id: uuid.UUID, index: int) -> str:
-    """Like the extension's ``hex(SHA-256(<install id> + ":" + question_id))``
+    """Like the extension's `hex(SHA-256(<install id> + ":" + question_id))`
     for a made-up install number."""
     return hashlib.sha256(
         f"demo-install-{index:04d}:{question_id}".encode()
@@ -303,8 +306,8 @@ def demo_dedup_key(question_id: uuid.UUID, index: int) -> str:
 def load_demo_files(
     data_dir: Path = DATA_DIR, only: Iterable[int] | None = None
 ) -> list[DemoLectureFile]:
-    """Every demo lecture in ``data_dir`` (sorted by file name), optionally
-    only the given stream IDs. Raises ``DemoDataError``."""
+    """Every demo lecture in `data_dir` (sorted by file name), optionally
+    only the given stream IDs. Raises `DemoDataError`."""
     paths = sorted(data_dir.glob("*.json"))
     if not paths:
         raise DemoDataError(f"No demo data files (*.json) in {data_dir}.")
@@ -352,9 +355,10 @@ def seed(
     force: bool = False,
     tum_live_base_url: str = DEFAULT_TUM_LIVE_BASE_URL,
 ) -> list[SeedResult]:
-    """Seed ``lectures`` in one transaction (all or nothing).
+    """Seed `lectures` in one transaction (all or nothing).
 
-    Raises ``SeedError`` when the schema is missing.
+    Raises `SeedError` when the schema is missing or a lecture's course is
+    not approved (`courses.allowed_for_processing`).
     """
     base_url = tum_live_base_url.rstrip("/")
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
@@ -380,7 +384,7 @@ def seed(
 def remove(
     conn: psycopg.Connection[Any], lectures: Sequence[DemoLectureFile]
 ) -> list[SeedResult]:
-    """Delete the seeded rows of ``lectures`` (with everything that belongs to
+    """Delete the seeded rows of `lectures` (with everything that belongs to
     them), for example before importing the same recording live. Lectures
     imported through the pipeline are left alone."""
     results = []
@@ -433,6 +437,15 @@ def _seed_lecture(
         cur.execute("DELETE FROM lectures WHERE id = %s", (existing["id"],))
 
     course_id = _upsert_course(cur, demo.course)
+    approved = cur.execute(
+        "SELECT allowed_for_processing FROM courses WHERE id = %s", (course_id,)
+    ).fetchone()
+    if approved is None or not approved["allowed_for_processing"]:
+        raise SeedError(
+            f"Course {demo.course.name} is not approved for processing, so its "
+            f"demo lecture {stream} can't be seeded. Only courses whose lecturer "
+            "agreed may be seeded; enable it in the dashboard first."
+        )
     _upsert_lecture(cur, demo, lecture_id, course_id, base_url)
     _sync_children(
         cur,
@@ -592,7 +605,7 @@ def _sync_children(
     lecture_id: uuid.UUID,
     rows: list[tuple[Any, ...]],
 ) -> None:
-    """Make the lecture's rows in ``table`` equal ``rows``. Unchanged rows are
+    """Make the lecture's rows in `table` equal `rows`. Unchanged rows are
     left alone, so their IDs (break slot IDs reach the extension) stay stable."""
     table_sql = sql.Identifier(_CHILD_TABLES[table])
     column_sql = sql.SQL(", ").join(map(sql.Identifier, columns))

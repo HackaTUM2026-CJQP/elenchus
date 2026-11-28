@@ -1,4 +1,4 @@
-"""The FastAPI application: the feature routers (``app/<tag>/router.py``),
+"""The FastAPI application: the feature routers (`app/<tag>/router.py`),
 CORS, error mapping and the lifespan (connection pool, background ingestion)."""
 
 import logging
@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from enum import Enum
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,6 +18,7 @@ from fastapi.routing import APIRoute
 from app.analytics.router import router as analytics_router
 from app.chat.router import router as chat_router
 from app.config import settings
+from app.courses.router import router as courses_router
 from app.db import lifespan_pool, pool
 from app.lectures.router import router as lectures_router
 from app.questions.router import router as questions_router
@@ -29,8 +30,8 @@ EXTENSION_ORIGIN_REGEX = r"^(chrome-extension|moz-extension)://[A-Za-z0-9-]+$"
 
 
 def generate_unique_openapi_id(route: APIRoute) -> str:
-    """``<first tag>.<function name in camelCase>``, such as
-    ``lectures.getQuizData``: the operation IDs the Hey API clients use."""
+    """`<first tag>.<function name in camelCase>`, such as
+    `lectures.getQuizData`: the operation IDs the Hey API clients use."""
     first, *rest = route.name.split("_")
     name = first.lower() + "".join(part.title() for part in rest)
     if not route.tags:
@@ -76,6 +77,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(courses_router)
 app.include_router(lectures_router)
 app.include_router(questions_router)
 app.include_router(analytics_router)
@@ -95,7 +97,7 @@ async def handle_validation_error(
     echoed as strings: strict JSON can't encode them, which would turn the
     422 into a 500."""
     return JSONResponse(
-        status_code=422,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": _json_safe(jsonable_encoder(error.errors()))},
     )
 
@@ -117,5 +119,8 @@ def health() -> dict[str, str]:
         with pool.connection(timeout=5) as conn:
             conn.execute("SELECT 1")
     except Exception as error:
-        raise HTTPException(status_code=503, detail="Database unavailable") from error
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unavailable",
+        ) from error
     return {"status": "ok"}

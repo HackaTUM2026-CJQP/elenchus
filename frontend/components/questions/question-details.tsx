@@ -262,7 +262,7 @@ export function QuestionDetails({
                   />
                   {stats.thumbs_up}
                 </span>
-                <span className="inline-flex items-center gap-1 text-status-critical">
+                <span className="text-status-critical inline-flex items-center gap-1">
                   <ThumbsDownIcon className="size-3.5" aria-hidden />
                   {stats.thumbs_down}
                 </span>

@@ -26,8 +26,8 @@ import {
 import { pluralize } from "@/lib/format";
 
 const FILTERS: { value: ExportFilter; label: string }[] = [
-  { value: "all", label: "All asked questions" },
-  { value: "mistakes", label: "Mistakes & skipped only" },
+  { value: "all", label: "All asked" },
+  { value: "mistakes", label: "Mistakes and skipped" },
 ];
 
 export function ExportPanel({
@@ -82,63 +82,69 @@ export function ExportPanel({
   }
 
   return (
-    <section aria-labelledby={labelId} className="flex flex-col gap-2">
-      <h3
-        id={labelId}
-        className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
-      >
-        Export
-      </h3>
-      <ToggleGroup
-        aria-label="Questions to export"
-        variant="outline"
-        size="sm"
-        spacing={0}
-        value={[filter]}
-        onValueChange={(pressed) => {
-          const next = FILTERS.find((option) => option.value === pressed[0]);
-          if (next && next.value !== filter) {
-            setFilter(next.value);
-            setSaved(null);
-          }
-        }}
-        className="w-full"
-      >
-        {FILTERS.map((option) => (
-          <ToggleGroupItem
-            key={option.value}
-            value={option.value}
-            className="flex-1 data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:hover:bg-primary/90"
-          >
-            {option.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <div className="grid gap-2 @md:grid-cols-2">
-        <Button
+    <section
+      aria-labelledby={labelId}
+      className="flex flex-col overflow-hidden rounded-lg border"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/60 px-3 py-2">
+        <h3 id={labelId} className="text-sm font-semibold">
+          Export
+        </h3>
+        <ToggleGroup
+          aria-label="Questions to export"
           variant="outline"
-          disabled={selected.length === 0}
-          onClick={() => save("anki")}
+          size="sm"
+          spacing={0}
+          value={[filter]}
+          onValueChange={(pressed) => {
+            const next = FILTERS.find((option) => option.value === pressed[0]);
+            if (next && next.value !== filter) {
+              setFilter(next.value);
+              setSaved(null);
+            }
+          }}
+          className="bg-card"
         >
-          <Download aria-hidden="true" />
-          Export Anki deck (.tsv)
-        </Button>
-        <Button
-          variant="outline"
-          disabled={selected.length === 0}
-          onClick={() => save("csv")}
-        >
-          <Table aria-hidden="true" />
-          Export table (.csv)
-        </Button>
+          {FILTERS.map((option) => (
+            <ToggleGroupItem
+              key={option.value}
+              value={option.value}
+              className="h-7 text-xs data-pressed:bg-navy data-pressed:text-card data-pressed:hover:bg-navy/90"
+            >
+              {option.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
-      <p className="text-xs text-muted-foreground" role="status">
-        {selected.length === 0
-          ? "No wrong or skipped questions to export."
-          : saved
-            ? `Download started: ${saved}`
-            : `${pluralize(selected.length, "question")} will be exported.`}
-      </p>
+      <div className="flex flex-col gap-2 px-3 py-3">
+        <div className="grid gap-2 @md:grid-cols-2">
+          <Button
+            variant="outline"
+            size="lg"
+            disabled={selected.length === 0}
+            onClick={() => save("anki")}
+          >
+            <Download aria-hidden="true" />
+            Export Anki deck (.tsv)
+          </Button>
+          <Button
+            variant="outline"
+            size="lg"
+            disabled={selected.length === 0}
+            onClick={() => save("csv")}
+          >
+            <Table aria-hidden="true" />
+            Export table (.csv)
+          </Button>
+        </div>
+        <p className="text-caption text-muted-foreground" role="status">
+          {selected.length === 0
+            ? "No wrong or skipped questions to export."
+            : saved
+              ? `Download started: ${saved}`
+              : `${pluralize(selected.length, "question")} will be exported.`}
+        </p>
+      </div>
     </section>
   );
 }

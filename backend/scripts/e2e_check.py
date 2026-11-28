@@ -1,19 +1,19 @@
 """End-to-end check of a running backend against the API contract:
-``BACKEND_URL=http://localhost:8000 uv run python -m scripts.e2e_check 76593 75078``.
+`BACKEND_URL=http://localhost:8000 uv run python -m scripts.e2e_check 54307`.
 
-For every given lecture (default: the demo lectures 76593 and 75078) it calls
+For every given lecture (default: the demo lecture 54307) it calls
 the endpoints the dashboard and the extension use and checks the HTTP status
-and the response shape of ``.overnight/api-contract.md``:
+and the response shape of `.overnight/api-contract.md`:
 
-- ``GET /api/lectures`` and ``GET .../quiz-data``;
-- ``POST .../attempts`` twice with one ``dedup_key`` (``recorded`` true, then
-  false) and ``GET .../analytics``;
-- ``PATCH /api/questions/{id}`` toggling ``is_verified_by_lecturer`` and back;
-- ``POST .../rephrase`` (cached, then ``force_new``);
-- ``POST .../weak-spot-questions``;
-- ``POST .../explain`` without and with a small JPEG frame;
-- ``POST .../slides-pdf`` with a generated one-page PDF;
-- ``POST /api/lectures/ingest`` rejecting a playlist URL on a non-TUM host (422).
+- `GET /api/lectures`, `GET /api/courses` and `GET .../quiz-data`;
+- `POST .../attempts` twice with one `dedup_key` (`recorded` true, then
+  false) and `GET .../analytics`;
+- `PATCH /api/questions/{id}` toggling `is_verified_by_lecturer` and back;
+- `POST .../rephrase` (cached, then `force_new`);
+- `POST .../weak-spot-questions`;
+- `POST .../explain` without and with a small JPEG frame;
+- `POST .../slides-pdf` with a generated one-page PDF;
+- `POST /api/lectures/ingest` rejecting a playlist URL on a non-TUM host (422).
 
 The AI endpoints call the backend's configured AI provider (Bedrock in live
 mode), so a full run takes a minute or two.
@@ -21,9 +21,9 @@ mode), so a full run takes a minute or two.
 Side effects are kept small: attempts and rephrasings go to a temporary
 lecturer question (a copy of a real one) that is deleted at the end together
 with them; the verification toggle is reverted. The PDF upload replaces the
-lecture's uploaded slide text (``python -m scripts.seed_demo`` restores demo
+lecture's uploaded slide text (`python -m scripts.seed_demo` restores demo
 lectures). The script needs no credentials and sends nothing but the requests
-above to ``BACKEND_URL``.
+above to `BACKEND_URL`.
 """
 
 import argparse
@@ -37,7 +37,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_STREAMS = (76593, 75078)
+DEFAULT_STREAMS = (54307,)
 LECTURE_STATUSES = {
     "pending",
     "processing_first_chunk",
@@ -55,7 +55,7 @@ TINY_JPEG_BASE64 = (
     "AAAAAAD/wAARCAAYACADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCGArEyAAAAAA//2Q=="
 )
 
-# Field name -> accepted Python types; ``None`` in a tuple allows null.
+# Field name -> accepted Python types; `None` in a tuple allows null.
 Shape = dict[str, tuple[Any, ...]]
 NUM = (int, float)
 NUM_OR_NULL = (int, float, type(None))
@@ -69,7 +69,9 @@ COURSE: Shape = {
     "name": (str,),
     "year": INT_OR_NULL,
     "term": STR_OR_NULL,
+    "allowed_for_processing": (bool,),
 }
+COURSE_OVERVIEW: Shape = COURSE | {"lecture_count": (int,)}
 LECTURE_SUMMARY: Shape = {
     "lecture_id": (str,),
     "tum_stream_id": (int,),
@@ -200,7 +202,7 @@ def expect(condition: bool, message: str) -> None:
 
 
 def expect_shape(value: Any, shape: Shape, where: str) -> dict[str, Any]:
-    """``value`` is an object with exactly the contract's fields and types."""
+    """`value` is an object with exactly the contract's fields and types."""
     expect(isinstance(value, dict), f"{where}: expected an object")
     missing = shape.keys() - value.keys()
     extra = value.keys() - shape.keys()
@@ -286,7 +288,7 @@ class Checker:
 
 
 def tiny_pdf(text: str) -> bytes:
-    """A valid one-page PDF with ``text`` in Helvetica (pypdf can read it)."""
+    """A valid one-page PDF with `text` in Helvetica (pypdf can read it)."""
     escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
     content = zlib.compress(f"BT /F1 18 Tf 72 720 Td ({escaped}) Tj ET".encode())
     objects = [
@@ -315,7 +317,7 @@ def tiny_pdf(text: str) -> bytes:
 
 
 def check_lecture(checker: Checker, stream: int, lectures: list[dict]) -> None:
-    """All per-lecture checks for one ``tum_stream_id``."""
+    """All per-lecture checks for one `tum_stream_id`."""
     print(f"-- lecture {stream}")
     state: dict[str, Any] = {}
     summary = next((x for x in lectures if x["tum_stream_id"] == stream), None)
@@ -596,10 +598,34 @@ def run(base_url: str, streams: list[int], *, verbose: bool) -> int:
 
         checker.check("GET /api/lectures", list_lectures)
 
+        def list_courses() -> str:
+            data = checker.call("GET", "/api/courses", status=200)
+            expect(isinstance(data, list), "GET /api/courses must return a list")
+            for item in data:
+                expect_shape(item, COURSE_OVERVIEW, "course")
+            enabled = [item["allowed_for_processing"] for item in data]
+            expect(enabled == sorted(enabled, reverse=True), "enabled courses first")
+            for stream in streams:
+                course = next(
+                    (
+                        lecture["course"]
+                        for lecture in lectures
+                        if lecture["tum_stream_id"] == stream
+                    ),
+                    None,
+                )
+                expect(
+                    course is None or course["allowed_for_processing"],
+                    f"lecture {stream}: its course has quizzes turned off",
+                )
+            return f"{len(data)} courses, {sum(enabled)} enabled"
+
+        checker.check("GET /api/courses", list_courses)
+
         def ingest_rejects_foreign_host() -> str:
             body = {
-                "course_slug": "950942542",
-                "tum_stream_id": 76593,
+                "course_slug": "WiSe24ItP",
+                "tum_stream_id": 54307,
                 "playlist_urls": {
                     "combined": "https://example.com/vod/playlist.m3u8?jwt=e2e"
                 },
@@ -632,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="*",
         type=int,
         default=list(DEFAULT_STREAMS),
-        help="TUM Live stream IDs to check (default: 76593 75078)",
+        help="TUM Live stream IDs to check (default: 54307)",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="show details")
     args = parser.parse_args(argv)

@@ -1,4 +1,4 @@
-"""Models of the ``lectures`` endpoints."""
+"""Models of the `lectures` endpoints."""
 
 from datetime import datetime
 from typing import Annotated, Any, Self
@@ -42,8 +42,8 @@ def _playlist_field(view: str) -> Any:
 
 
 class PlaylistUrls(BaseModel):
-    """The signed ``playlistUrl`` of each view from the student's own TUM Live
-    ``/watch`` response. The backend reads the recording's audio and slides
+    """The signed `playlistUrl` of each view from the student's own TUM Live
+    `/watch` response. The backend reads the recording's audio and slides
     with them, keeps them in memory for this lecture's processing only and
     never stores, logs or returns them."""
 
@@ -64,7 +64,7 @@ class PlaylistUrls(BaseModel):
 
 
 class IngestRequest(BaseModel):
-    """Either ``lecture_url`` (dashboard) or ``course_slug`` + ``tum_stream_id``
+    """Either `lecture_url` (dashboard) or `course_slug` + `tum_stream_id`
     (extension), plus optional hints and the extension's signed playlist URLs
     (needed for recordings that require a login). Cookies, sessions and any
     other field are rejected; without playlist URLs the backend asks TUM Live

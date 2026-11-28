@@ -1,4 +1,4 @@
-"""Models of the ``chat`` endpoint."""
+"""Models of the `chat` endpoint."""
 
 from typing import Annotated, Literal, Self
 

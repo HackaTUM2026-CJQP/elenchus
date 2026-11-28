@@ -1,10 +1,11 @@
 """Prompts for the Bedrock AI provider.
 
 Long material (transcript, slides, PDF text) comes first in tagged blocks and
-the instructions last, which works best for long-context prompts. Every JSON
-task states its exact output format; times are always seconds into the
-recording, the frame the transcript lines are labelled with, so the model can
-copy them instead of converting.
+the instructions last, which works best for long-context prompts. The output
+format of structured answers is a JSON schema that the request enforces (see
+`output_schema.py`); the prompts say what goes into each field.
+Times are always seconds into the recording, the frame the transcript lines
+are labelled with, so the model can copy them instead of converting.
 """
 
 from collections.abc import Sequence
@@ -29,11 +30,6 @@ MAX_SLIDES_CHARS = 30_000
 MAX_EXPLAIN_TRANSCRIPT_CHARS = 20_000
 MAX_DECK_CHARS = 12_000
 
-JSON_ONLY = (
-    "Reply with exactly one JSON object and nothing else: no prose before or "
-    "after it, no markdown code fences, no comments."
-)
-
 
 def language_name(language: Language) -> str:
     return LANGUAGE_NAMES.get(language, "English")
@@ -45,7 +41,7 @@ def language_name(language: Language) -> str:
 def format_transcript(
     segments: Sequence[TranscriptSegment], max_chars: int = MAX_TRANSCRIPT_CHARS
 ) -> str:
-    """``[start-end] text`` lines; an overly long transcript keeps evenly
+    """`[start-end] text` lines; an overly long transcript keeps evenly
     spaced lines so every part of it stays represented."""
     lines = [
         f"[{segment.start_sec:.1f}-{segment.end_sec:.1f}] {segment.text}"
@@ -125,13 +121,6 @@ Question rules:
 - importance_score: 1-10 (10 = core concept the rest of the course builds on,
   1 = minor detail)."""
 
-_QUESTION_JSON = (
-    '{"question_text": "...", "options": ["...", "...", "...", "..."], '
-    '"correct_option_index": 0, "explanation": "...", "covered_start_sec": 0.0, '
-    '"covered_end_sec": 0.0, "answer_timestamp_sec": 0.0, "topic_tag": "...", '
-    '"importance_score": 7}'
-)
-
 
 # Slide notes
 
@@ -141,7 +130,7 @@ def slides_system(language: Language) -> str:
         "You turn frames of recorded university lectures into concise notes of "
         "what is on screen, so a quiz generator can use them as context. "
         f"Write descriptions in {language_name(language)}, but copy slide text, "
-        "code and formulas in their original language. " + JSON_ONLY
+        "code and formulas in their original language."
     )
 
 
@@ -166,9 +155,7 @@ Leave out logos, page numbers, footers and navigation elements.
 Set "is_slide" to false (and "markdown" to "") when the frame only shows the
 lecturer or the room, a blank or loading screen, or a desktop without content.
 
-Output format:
-{{"frames": [{{"frame": 1, "is_slide": true, "markdown": "### Title\\n- ..."}}]}}
-with one entry per frame, "frame" being the frame number given above."""
+Return one entry per frame, "frame" being the frame number given above."""
 
 
 # Chunk planning (break slots + questions)
@@ -180,7 +167,7 @@ def plan_system(language: Language) -> str:
         "active-recall quizzes for recorded lectures. You find pause points at "
         "topic changes, never in the middle of a sentence or an explanation, and "
         "write conceptual multiple-choice questions in "
-        f"{language_name(language)} about what the lecturer says. " + JSON_ONLY
+        f"{language_name(language)} about what the lecturer says."
     )
 
 
@@ -262,10 +249,7 @@ Do two things for this part of the lecture.
    - Write every question, option, explanation and topic_tag in {language}.
 
 {_QUESTION_RULES}
-{existing_block}
-Output format:
-{{"break_slots": [{{"timestamp_sec": 0.0, "quality_score": 0.9, "reason": "..."}}],
- "questions": [{_QUESTION_JSON}]}}"""
+{existing_block}"""
 
 
 # Rephrasing
@@ -276,7 +260,7 @@ def rephrase_system(language: Language) -> str:
         "You rewrite multiple-choice questions for spaced retrieval practice: the "
         "same concept, asked in a fresh way, so a student can't answer from "
         "memory of the wording or the option layout. Write in "
-        f"{language_name(language)}. " + JSON_ONLY
+        f"{language_name(language)}."
     )
 
 
@@ -321,11 +305,7 @@ same concept and has the same correct answer in substance:
 - Exactly 4 distinct options without letter prefixes; never "all/none of the
   above".
 - explanation: 1-2 sentences on why the correct option is right, referring
-  to options by their content, never by letter or position.
-
-Output format:
-{{"question_text": "...", "options": ["...", "...", "...", "..."], \
-"correct_option_index": {target_index}, "explanation": "..."}}"""
+  to options by their content, never by letter or position."""
 
 
 # Weak-spot practice
@@ -334,8 +314,7 @@ Output format:
 def weak_spot_system(language: Language) -> str:
     return (
         "You write targeted practice questions for a student who struggled with "
-        f"parts of a recorded university lecture. Write in {language_name(language)}. "
-        + JSON_ONLY
+        f"parts of a recorded university lecture. Write in {language_name(language)}."
     )
 
 
@@ -372,9 +351,7 @@ would (why/how, applying the idea, telling similar concepts apart).
 - Write every question, option, explanation and topic_tag in {language}.
 
 {_QUESTION_RULES}
-{avoid_block}
-Output format:
-{{"questions": [{_QUESTION_JSON}]}}"""
+{avoid_block}"""
 
 
 # Explanations
@@ -442,5 +419,4 @@ def repair_prompt(problems: Sequence[str], truncated: bool) -> str:
 Your answer could not be used:
 {listed}
 {cut}
-Reply again with the complete, corrected JSON object in exactly the requested
-format. {JSON_ONLY}"""
+Answer again with the complete, corrected result."""

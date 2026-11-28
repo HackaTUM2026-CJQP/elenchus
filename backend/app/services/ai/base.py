@@ -1,12 +1,13 @@
 """AI provider interface: slide notes, break slots and questions, rephrasing,
 weak-spot practice and explanations.
 
-Inputs are plain frozen dataclasses. Outputs are Pydantic models, so an
-implementation can validate a model's JSON answer straight into them
-(``ChunkPlan.model_validate_json(text)``): they strip whitespace, clamp scores
-into range, swap reversed time windows, ignore unknown keys and reject what
-can't be repaired (not exactly four distinct options, an answer index outside
-0..3). All times are seconds into the recording.
+Inputs are plain frozen dataclasses. Outputs are Pydantic models: their JSON
+schema is the shape a provider asks the model for (structured output), and
+they validate the answer (`ChunkPlan.model_validate(data)`): they strip
+whitespace, clamp scores into range, swap reversed time windows, ignore
+unknown keys and reject what can't be repaired (not exactly four distinct
+options, an answer index outside 0..3). All times are seconds into the
+recording.
 """
 
 from abc import ABC, abstractmethod
@@ -25,7 +26,7 @@ from app.services.transcription.base import TranscriptSegment
 
 class AIProviderError(RuntimeError):
     """The model call failed or returned nothing usable, even after a retry.
-    The message reaches users (``error_message``, HTTP 502 details), so it
+    The message reaches users (`error_message`, HTTP 502 details), so it
     must be user-facing and free of secrets."""
 
 
@@ -229,18 +230,48 @@ class ChunkPlan(_Draft):
     questions: list[QuestionDraft] = Field(default_factory=list)
 
 
+class QuestionList(_Draft):
+    """Weak-spot practice questions."""
+
+    questions: list[QuestionDraft] = Field(default_factory=list)
+
+
+class FrameNoteDraft(_Draft):
+    """What one frame of a batch shows."""
+
+    frame: int = Field(ge=1)
+    """The frame's 1-based number in the batch."""
+    is_slide: bool = True
+    """False for the lecturer, the room, a blank screen or an empty desktop."""
+    markdown: str = ""
+
+    @field_validator("frame", mode="before")
+    @classmethod
+    def _not_a_bool(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            # Pydantic turns only ValueError into a validation error.
+            raise ValueError("frame must be a frame number")  # noqa: TRY004
+        return value
+
+
+class FrameNotes(_Draft):
+    """Notes for a batch of frames, one entry per frame."""
+
+    frames: list[FrameNoteDraft] = Field(default_factory=list)
+
+
 class AIProvider(ABC):
     """Generates the quiz content. Implementations must be thread-safe and
-    should retry a malformed answer once before raising ``AIProviderError``.
+    should retry a malformed answer once before raising `AIProviderError`.
     Generated text (questions, explanations, slide notes) is in the
-    ``language`` asked for; UI labels are not the provider's concern."""
+    `language` asked for; UI labels are not the provider's concern."""
 
     @abstractmethod
     def describe_slides(
         self, frames: Sequence[Keyframe], language: Language
     ) -> list[SlideNote]:
         """One concise markdown note per frame that shows a slide (titles,
-        bullets, equations, diagrams), keeping each frame's ``timestamp_sec``.
+        bullets, equations, diagrams), keeping each frame's `timestamp_sec`.
         Frames without a slide (a camera shot, a blank screen) may be left out.
         Send several frames per model call."""
 
@@ -248,15 +279,15 @@ class AIProvider(ABC):
     def plan_chunk(self, context: ChunkContext) -> ChunkPlan:
         """Break slots and questions for one chunk.
 
-        - ``break_slots``: roughly every 4-7 minutes, where a sentence and its
+        - `break_slots`: roughly every 4-7 minutes, where a sentence and its
           explanation have just finished (prefer silences and sentence ends),
-          inside ``[chunk_start_sec, chunk_end_sec]``.
-        - ``questions``: between ``min_questions`` and ``max_questions``
-          conceptual multiple-choice questions in ``context.language`` about
+          inside `[chunk_start_sec, chunk_end_sec]`.
+        - `questions`: between `min_questions` and `max_questions`
+          conceptual multiple-choice questions in `context.language` about
           this chunk (transcript plus slides), spread over the chunk, each
-          with ``covered_*`` and ``answer_timestamp_sec`` inside the chunk, a
-          short ``topic_tag`` and an ``importance_score``; none repeating
-          ``existing_questions``.
+          with `covered_*` and `answer_timestamp_sec` inside the chunk, a
+          short `topic_tag` and an `importance_score`; none repeating
+          `existing_questions`.
         """
 
     @abstractmethod
@@ -264,15 +295,15 @@ class AIProvider(ABC):
         self, question: QuestionToRephrase, context: LectureContext, language: Language
     ) -> RephrasedQuestion:
         """Test exactly the same concept with fresh wording and fresh
-        distractors (the correct answer may be reworded too) in ``language``,
-        differing from ``question.previous_rephrasings``."""
+        distractors (the correct answer may be reworded too) in `language`,
+        differing from `question.previous_rephrasings`."""
 
     @abstractmethod
     def weak_spot_questions(
         self, context: LectureContext, count: int, language: Language
     ) -> list[QuestionDraft]:
-        """``count`` new questions on the context's windows, focusing on
-        ``focus_topics`` and different from ``avoid_questions``."""
+        """`count` new questions on the context's windows, focusing on
+        `focus_topics` and different from `avoid_questions`."""
 
     @abstractmethod
     def explain(
@@ -284,6 +315,6 @@ class AIProvider(ABC):
     ) -> str:
         """Explain what happened in the context window (usually the last
         3 minutes before the student paused), using the frame when given.
-        Empty ``messages`` ask for the initial explanation; otherwise answer
+        Empty `messages` ask for the initial explanation; otherwise answer
         the last (user) message with the conversation as history. Answer in
-        ``language`` and keep it short (a few sentences or bullets)."""
+        `language` and keep it short (a few sentences or bullets)."""

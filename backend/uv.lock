@@ -1008,6 +1008,7 @@ dependencies = [
     { name = "boto3" },
     { name = "fastapi", extra = ["standard"] },
     { name = "faster-whisper" },
+    { name = "httpx" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pydantic-settings" },
     { name = "pypdf" },
@@ -1016,7 +1017,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "uv-script" },
@@ -1030,6 +1030,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.44.13" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.142.2" },
     { name = "faster-whisper", specifier = ">=1.2.1" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.9" },
     { name = "pydantic-settings" },
     { name = "pypdf", specifier = ">=7.2.0" },
@@ -1038,7 +1039,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.28.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.16.5" },
     { name = "uv-script", specifier = ">=0.1.9" },

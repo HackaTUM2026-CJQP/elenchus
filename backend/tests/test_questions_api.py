@@ -22,12 +22,12 @@ STREAM = 12345
 
 def new_question(**overrides: Any) -> dict[str, Any]:
     body = {
-        "question_text": "Why does the softmax subtract the maximum score?",
-        "options": ["Overflow", "Normalization", "Sparsity", "Speed"],
+        "question_text": "When does a finally block run?",
+        "options": ["Always", "Only after an exception", "Never", "Only without one"],
         "correct_option_index": 0,
-        "explanation": "e^(s - s_max) never overflows; the factor cancels.",
+        "explanation": "It runs whether or not the try block throws.",
         "answer_timestamp_sec": 2462.6,
-        "topic_tag": "Softmax",
+        "topic_tag": "finally block",
     }
     return body | overrides
 
@@ -51,7 +51,12 @@ class TestCreate:
         assert question["importance_score"] == 5
         assert question["lecture_id"] == str(lecture)
         assert question["tum_stream_id"] == STREAM
-        assert question["options"] == ["Overflow", "Normalization", "Sparsity", "Speed"]
+        assert question["options"] == [
+            "Always",
+            "Only after an exception",
+            "Never",
+            "Only without one",
+        ]
         # Default window: the five minutes up to the answer.
         assert question["covered_start_sec"] == pytest.approx(2162.6)
         assert question["covered_end_sec"] == pytest.approx(2462.6)

@@ -1,4 +1,4 @@
-"""Models shared by several endpoints (see ``.overnight/api-contract.md``)."""
+"""Models shared by several endpoints (see `.overnight/api-contract.md`)."""
 
 from datetime import datetime
 from typing import Annotated, Self
@@ -62,6 +62,10 @@ class CourseOut(BaseModel):
     name: str
     year: int | None
     term: str | None
+    allowed_for_processing: bool = Field(
+        description="Whether the lecturer enabled quizzes for this course: only "
+        "then are its recordings processed and shown to students."
+    )
 
 
 class BreakSlotOut(BaseModel):

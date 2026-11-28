@@ -1,7 +1,7 @@
 """add question feedback table
 
 Revision ID: 42ae7aa23970
-Revises: f3484ec87453
+Revises: 6ccd75308fc4
 Create Date: 2026-11-28 16:53:36.173866
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "42ae7aa23970"
-down_revision: str | Sequence[str] | None = "f3484ec87453"
+down_revision: str | Sequence[str] | None = "6ccd75308fc4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

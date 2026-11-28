@@ -4,8 +4,8 @@ export type LectureStatus = LectureSummary["status"];
 
 export const STATUS_LABELS: Record<LectureStatus, string> = {
   pending: "Pending",
-  processing_first_chunk: "Processing Chunk 1",
-  first_chunk_ready: "First Quiz Ready",
+  processing_first_chunk: "Processing the first part",
+  first_chunk_ready: "First quiz ready",
   completed: "Completed",
   failed: "Failed",
 };

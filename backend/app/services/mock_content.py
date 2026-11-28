@@ -1,4 +1,4 @@
-"""Deterministic lecture scripts for the mock providers (``MOCK_AWS=true``).
+"""Deterministic lecture scripts for the mock providers (`MOCK_AWS=true`).
 
 A script is an endless sequence of sections, one concept each, with spoken
 sentences ("Gradient descent is ...", "A common mistake is that ...") and a
@@ -583,7 +583,7 @@ class MockLectureScript:
 
 
 def mock_frame_jpeg(payload: dict[str, Any]) -> bytes:
-    """The blank JPEG with ``payload`` in a comment segment after the JFIF
+    """The blank JPEG with `payload` in a comment segment after the JFIF
     header, so a mock frame says which second of which mock lecture it shows."""
     data = _JPEG_PAYLOAD_PREFIX + json.dumps(payload, separators=(",", ":")).encode()
     segment = b"\xff\xfe" + (len(data) + 2).to_bytes(2, "big") + data
@@ -592,7 +592,7 @@ def mock_frame_jpeg(payload: dict[str, Any]) -> bytes:
 
 
 def read_mock_frame_payload(jpeg: bytes) -> dict[str, Any] | None:
-    """The payload of ``mock_frame_jpeg``, or None for any other image."""
+    """The payload of `mock_frame_jpeg`, or None for any other image."""
     if jpeg[:2] != b"\xff\xd8":
         return None
     offset = 2

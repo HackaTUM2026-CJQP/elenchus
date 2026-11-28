@@ -2,26 +2,55 @@
 
 import { refresh } from "next/cache";
 
-import type { IngestResponse, SlidesPdfOut } from "@/lib/api-client";
-import { api, settle, WRITE_TIMEOUT_MS } from "@/lib/backend";
+import { setCourseQuizzes } from "@/lib/actions/courses";
+import type { CourseOverview, IngestResponse } from "@/lib/api-client";
+import { api, READ_TIMEOUT_MS, settle, WRITE_TIMEOUT_MS } from "@/lib/backend";
 import type { LectureStatus } from "@/lib/lecture-status";
-import { isPdfFile, MAX_SLIDES_BYTES } from "@/lib/slides";
 import { parseTumLiveUrl, TUM_LIVE_URL_HINT } from "@/lib/tum-live";
+
+/** The backend refuses lectures of courses whose quizzes are off. */
+const COURSE_NOT_ENABLED = 403;
 
 export type ImportLectureState =
   | { status: "idle" }
   | { status: "error"; message: string }
   | {
+      status: "course_not_enabled";
+      message: string;
+      /** The recording's course, when the backend lists it. */
+      course: { id: number; name: string } | null;
+    }
+  | {
       status: "success";
       tumStreamId: number;
       lectureStatus: LectureStatus;
       alreadyKnown: boolean;
-      slidesPages: number | null;
+      /** The course whose quizzes were turned on for this import. */
+      enabledCourse: string | null;
     };
 
 /**
- * Imports a TUM Live recording (idempotent in the backend) and, when a PDF is
- * attached, stores its text as extra slide context for the lecture.
+ * The course a recording link points to. The backend stores a course as soon
+ * as someone tries to import one of its lectures, under TUM Live's slug.
+ */
+async function findCourse(courseSlug: string): Promise<CourseOverview | null> {
+  const courses = await settle<CourseOverview[]>(
+    api.courses.listCourses({ signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
+  );
+  if (!courses.ok) {
+    return null;
+  }
+  const slug = courseSlug.toLocaleLowerCase();
+  return (
+    courses.data.find((course) => course.slug.toLocaleLowerCase() === slug) ??
+    null
+  );
+}
+
+/**
+ * Imports a TUM Live recording (idempotent in the backend). With
+ * `enable_course` set, quizzes are first turned on for the recording's course:
+ * the lecturer confirmed in the dialog that its recordings may be processed.
  */
 export async function importLecture(
   _previous: ImportLectureState,
@@ -29,17 +58,29 @@ export async function importLecture(
 ): Promise<ImportLectureState> {
   const rawUrl = formData.get("lecture_url");
   const lectureUrl = typeof rawUrl === "string" ? rawUrl.trim() : "";
-  if (!parseTumLiveUrl(lectureUrl)) {
+  const recording = parseTumLiveUrl(lectureUrl);
+  if (!recording) {
     return { status: "error", message: TUM_LIVE_URL_HINT };
   }
 
-  const slides = formData.get("slides");
-  const pdf = slides instanceof File && slides.size > 0 ? slides : null;
-  if (pdf && !isPdfFile(pdf)) {
-    return { status: "error", message: "The slides must be a PDF file." };
-  }
-  if (pdf && pdf.size > MAX_SLIDES_BYTES) {
-    return { status: "error", message: "The PDF must be 25 MB or smaller." };
+  let enabledCourse: string | null = null;
+  if (formData.get("enable_course") === "1") {
+    const course = await findCourse(recording.courseSlug);
+    if (!course) {
+      return {
+        status: "error",
+        message:
+          "Couldn't find this recording's course. Turn its quizzes on under Courses.",
+      };
+    }
+    const enabled = await setCourseQuizzes(course.id, true);
+    if (!enabled.ok) {
+      return {
+        status: "error",
+        message: `Couldn't turn on quizzes: ${enabled.message}`,
+      };
+    }
+    enabledCourse = enabled.course.name;
   }
 
   const ingest = await settle<IngestResponse>(
@@ -49,6 +90,14 @@ export async function importLecture(
     ),
   );
   if (!ingest.ok) {
+    if (ingest.status === COURSE_NOT_ENABLED) {
+      const course = await findCourse(recording.courseSlug);
+      return {
+        status: "course_not_enabled",
+        message: ingest.message,
+        course: course ? { id: course.id, name: course.name } : null,
+      };
+    }
     return {
       status: "error",
       message:
@@ -58,33 +107,12 @@ export async function importLecture(
     };
   }
 
-  let slidesPages: number | null = null;
-  if (pdf) {
-    const upload = await settle<SlidesPdfOut>(
-      api.lectures.uploadSlidesPdf(
-        {
-          tum_stream_id: ingest.data.tum_stream_id,
-          uploadSlidesPdf: { file: pdf },
-        },
-        { signal: AbortSignal.timeout(WRITE_TIMEOUT_MS) },
-      ),
-    );
-    if (!upload.ok) {
-      refresh();
-      return {
-        status: "error",
-        message: `The lecture was imported, but the slides were not: ${upload.message} Submit again to retry the upload.`,
-      };
-    }
-    slidesPages = upload.data.pages;
-  }
-
   refresh();
   return {
     status: "success",
     tumStreamId: ingest.data.tum_stream_id,
     lectureStatus: ingest.data.status,
     alreadyKnown: ingest.data.already_known,
-    slidesPages,
+    enabledCourse,
   };
 }

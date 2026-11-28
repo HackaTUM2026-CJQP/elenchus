@@ -25,15 +25,15 @@ from app.services.timeline import (
     pause_boundaries,
 )
 from app.services.transcription.base import TranscriptSegment
-from tests.helpers import FakeTumLive, SpyAI, wait_until_idle, watch_76593
+from tests.helpers import ITP_SLUG, FakeTumLive, SpyAI, wait_until_idle, watch_55140
 
-REF = tum_live.LectureRef("950942542", 76593)
+REF = tum_live.LectureRef(ITP_SLUG, 55140)
 
 
 def lecture_segments() -> list[TranscriptSegment]:
     return [
         TranscriptSegment(1000.0, 1010.0, "So that is the L2 loss."),
-        TranscriptSegment(1030.0, 1040.0, "Next we look at regularization."),
+        TranscriptSegment(1030.0, 1040.0, "Next we look at exceptions."),
         TranscriptSegment(1042.0, 1050.0, "It keeps the weights"),
         TranscriptSegment(1051.0, 1060.0, "small and the model smooth."),
     ]
@@ -74,10 +74,10 @@ def test_a_section_start_marks_the_sentence_end_right_before_it() -> None:
         [],
         900,
         1100,
-        sections=[Section(1029.0, "Regularization"), Section(1500.0, "Far away")],
+        sections=[Section(1029.0, "Exceptions"), Section(1500.0, "Far away")],
     )
     marked = [b for b in boundaries if b.kind == "section"]
-    assert marked == [PauseBoundary(1010.5, "section", label="Regularization")]
+    assert marked == [PauseBoundary(1010.5, "section", label="Exceptions")]
 
 
 def test_a_section_never_moves_a_pause_into_a_sentence() -> None:
@@ -99,13 +99,13 @@ def test_section_starts_win_over_sentence_ends_and_silences() -> None:
     boundaries = [
         PauseBoundary(598.0, "sentence"),
         PauseBoundary(610.0, "silence", 45),
-        PauseBoundary(620.0, "section", label="Softmax"),
+        PauseBoundary(620.0, "section", label="Generics"),
     ]
     (slot,) = finalize_break_slots(
         [ProposedSlot(600.0, 0.8, None)], boundaries, chunk=chunk, speech_start_sec=0
     )
     assert slot.timestamp_sec == 620.0
-    assert slot.reason == 'Before the section "Softmax"'
+    assert slot.reason == 'Before the section "Generics"'
     # Without the section, the sentence end beats the silence.
     (slot,) = finalize_break_slots(
         [ProposedSlot(605.0, 0.8, None)],
@@ -123,14 +123,14 @@ def test_fallback_proposals_include_every_section_start() -> None:
         [Silence(1300.0, 1340.0)],
         0,
         1500,
-        sections=[Section(660.0, "Softmax")],
+        sections=[Section(660.0, "Generics")],
     )
     proposals = fallback_break_slots(boundaries, chunk=chunk, speech_start_sec=0)
     times = [proposal.timestamp_sec for proposal in proposals]
     assert times == sorted(times)
     (section,) = [p for p in proposals if p.kind == "section"]
     assert section.timestamp_sec == 658.5
-    assert section.reason == 'Before the section "Softmax"'
+    assert section.reason == 'Before the section "Generics"'
     # The silence is never chosen while sentence ends are near.
     assert all(p.kind in ("section", "sentence") for p in proposals)
 
@@ -140,11 +140,11 @@ def test_fallback_proposals_include_every_section_start() -> None:
 
 def test_the_mock_planner_pauses_at_section_starts() -> None:
     plan = MockAIProvider().plan_chunk(
-        chunk_context(sections=[Section(660.0, "Softmax"), Section(1081.0, "Losses")])
+        chunk_context(sections=[Section(660.0, "Generics"), Section(1081.0, "Streams")])
     )
     slots = {slot.timestamp_sec: slot.reason for slot in plan.break_slots}
-    assert slots[658.5] == 'Before the section "Softmax"'
-    assert slots[1078.5] == 'Before the section "Losses"'
+    assert slots[658.5] == 'Before the section "Generics"'
+    assert slots[1078.5] == 'Before the section "Streams"'
     finalized = finalize_break_slots(
         plan.break_slots,
         pause_boundaries(
@@ -152,7 +152,7 @@ def test_the_mock_planner_pauses_at_section_starts() -> None:
             [],
             0,
             1500,
-            sections=[Section(660.0, "Softmax"), Section(1081.0, "Losses")],
+            sections=[Section(660.0, "Generics"), Section(1081.0, "Streams")],
         ),
         chunk=Chunk(0, 1500, is_first=True, is_last=False),
         speech_start_sec=0,
@@ -164,11 +164,11 @@ def test_the_mock_planner_pauses_at_section_starts() -> None:
 def test_the_planning_prompt_states_the_pause_point_rules() -> None:
     prompt = prompts.plan_prompt(
         chunk_context(
-            sections=[Section(660.0, "Softmax")], silences=[Silence(1300.0, 1340.0)]
+            sections=[Section(660.0, "Generics")], silences=[Silence(1300.0, 1340.0)]
         )
     )
     text = " ".join(prompt.split())
-    assert "[660.0] Softmax" in prompt
+    assert "[660.0] Generics" in prompt
     assert "Pause at topic changes" in text
     assert "Never pause in the middle of a sentence" in text
     assert "never in the middle of an explanation" in text
@@ -196,7 +196,7 @@ def test_the_planning_prompt_without_sections() -> None:
 def test_parse_sections_reads_tum_lives_format() -> None:
     data = {
         "sections": [
-            {"description": "Losses", "startHours": "1", "startSeconds": 5},
+            {"description": "Streams", "startHours": "1", "startSeconds": 5},
             {"description": " Intro ", "startMinutes": 2},
             {"description": "Duplicate start", "startMinutes": "2"},
             {"description": "", "startMinutes": 3},
@@ -211,7 +211,7 @@ def test_parse_sections_reads_tum_lives_format() -> None:
         (0.0, "At zero"),
         (120.0, "Intro"),
         (3599.0, "x" * 10),
-        (3605.0, "Losses"),
+        (3605.0, "Streams"),
     ]
     assert len(sections[2].title) == tum_live.MAX_SECTION_TITLE_CHARS
     assert tum_live.parse_sections({"sections": "nope"}) == ()
@@ -253,7 +253,7 @@ def test_fetch_sections(
     assert tum_live.fetch_sections(REF) == expected
     (request,) = requests
     assert str(request.url) == (
-        "https://live.rbg.tum.de/api/v2/streams/950942542/76593/sections"
+        "https://live.rbg.tum.de/api/v2/streams/WiSe24ItP/55140/sections"
     )
     assert "cookie" not in request.headers
 
@@ -266,18 +266,18 @@ def test_ingestion_plans_with_the_sections_of_each_chunk(
     fake_tum_live: FakeTumLive,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fake_tum_live.add_watch("950942542", 76593, watch_76593())
+    fake_tum_live.add_watch(ITP_SLUG, 55140, watch_55140())
     monkeypatch.setattr(
         tum_live,
         "fetch_sections",
-        lambda ref: (Section(2000.0, "Regularization"), Section(5000.0, "Outlook")),
+        lambda ref: (Section(2000.0, "Exceptions"), Section(5000.0, "Outlook")),
     )
     ai = SpyAI()
     providers.override_providers(ai_provider=ai)
     assert (
         client.post(
             "/api/lectures/ingest",
-            json={"course_slug": "950942542", "tum_stream_id": 76593},
+            json={"course_slug": ITP_SLUG, "tum_stream_id": 55140},
         ).status_code
         == 202
     )
@@ -285,12 +285,12 @@ def test_ingestion_plans_with_the_sections_of_each_chunk(
 
     sections = {ctx.chunk_start_sec: list(ctx.sections) for ctx in ai.plan_contexts}
     assert sections == {
-        1535: [Section(2000.0, "Regularization")],
+        1535: [Section(2000.0, "Exceptions")],
         3035: [],
         4535: [Section(5000.0, "Outlook")],
     }
-    data = client.get("/api/lectures/76593/quiz-data").json()
+    data = client.get("/api/lectures/55140/quiz-data").json()
     assert data["status"] == "completed"
     reasons = {slot["reason"]: slot["timestamp_sec"] for slot in data["break_slots"]}
-    assert 1970 <= reasons['Before the section "Regularization"'] <= 2005
+    assert 1970 <= reasons['Before the section "Exceptions"'] <= 2005
     assert 4970 <= reasons['Before the section "Outlook"'] <= 5005

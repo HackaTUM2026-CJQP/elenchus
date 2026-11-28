@@ -1,13 +1,14 @@
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 
 import { mostChosenWrong } from "@/lib/accuracy";
-import { formatPercent, OPTION_LETTERS } from "@/lib/format";
+import { formatPercent, OPTION_LETTERS, pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * How the answers split over the four options: one full-width bar per
- * option, the correct one in green with a check, the most common wrong
- * answer in red so misleading distractors stand out.
+ * How the answers split over the four options. Each option is a row whose
+ * background fills from the left to its share of the answers: TUM blue for
+ * the correct option (marked with a check), TUM orange for the wrong option
+ * most students chose, grey for the rest.
  */
 export function OptionDistribution({
   options,
@@ -24,7 +25,7 @@ export function OptionDistribution({
 
   return (
     <ol
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-2"
       aria-label="Answer options and how often students chose them"
     >
       {options.map((option, index) => {
@@ -33,25 +34,46 @@ export function OptionDistribution({
         const correct = index === correctOptionIndex;
         const commonMistake = index === distractor;
         return (
-          <li key={index} className="flex flex-col gap-2">
-            <div className="flex items-start gap-3">
+          <li
+            key={index}
+            className={cn(
+              "relative isolate overflow-hidden rounded-lg border bg-card",
+              correct && "border-primary/50",
+              commonMistake && "border-accuracy-weak/50",
+            )}
+          >
+            {answered > 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-y-0 left-0 -z-10 transition-[width] duration-500 motion-reduce:transition-none",
+                  correct
+                    ? "bg-primary/15 dark:bg-primary/25"
+                    : commonMistake
+                      ? "bg-accuracy-weak/20 dark:bg-accuracy-weak/25"
+                      : "bg-muted-foreground/10",
+                )}
+                style={{ width: `${share * 100}%` }}
+              />
+            )}
+            <div className="flex items-start gap-3 px-3 py-2.5">
               <span
                 className={cn(
-                  "mt-px flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-semibold",
+                  "mt-px flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                   correct
-                    ? "bg-status-good text-white"
-                    : "bg-muted text-muted-foreground",
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground ring-1 ring-border",
                 )}
                 aria-hidden
               >
                 {correct ? (
-                  <CheckIcon className="size-4" strokeWidth={3} />
+                  <CheckIcon className="size-3.5" strokeWidth={3} />
                 ) : (
                   OPTION_LETTERS[index]
                 )}
               </span>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className="text-sm break-words">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p className="text-sm leading-snug break-words">
                   <span className="sr-only">
                     Option {OPTION_LETTERS[index]}
                     {correct ? " (correct answer)" : ""}:{" "}
@@ -59,22 +81,22 @@ export function OptionDistribution({
                   {option}
                 </p>
                 {(correct || commonMistake) && (
-                  <p
-                    className={cn(
-                      "flex items-center gap-1 text-xs font-medium",
-                      correct
-                        ? "text-emerald-700 dark:text-emerald-300"
-                        : "text-red-700 dark:text-red-300",
-                    )}
-                  >
+                  <p className="flex items-center gap-1 text-xs font-medium text-foreground/80">
                     {correct ? (
                       <>
-                        <CheckIcon className="size-3.5" aria-hidden />
+                        <CheckIcon
+                          className="size-3.5 text-primary"
+                          strokeWidth={2.5}
+                          aria-hidden
+                        />
                         Correct answer
                       </>
                     ) : (
                       <>
-                        <TriangleAlertIcon className="size-3.5" aria-hidden />
+                        <TriangleAlertIcon
+                          className="size-3.5 text-accuracy-weak"
+                          aria-hidden
+                        />
                         Most chosen wrong answer
                       </>
                     )}
@@ -87,29 +109,11 @@ export function OptionDistribution({
                     {formatPercent(share)}
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    {count} {count === 1 ? "student" : "students"}
+                    {pluralize(count, "answer")}
                   </span>
                 </span>
               )}
             </div>
-            {answered > 0 && (
-              <div
-                aria-hidden
-                className="ml-9 h-2.5 overflow-hidden rounded-[4px] bg-muted"
-              >
-                <div
-                  className={cn(
-                    "h-full rounded-r-[4px] transition-[width] duration-500",
-                    correct
-                      ? "bg-status-good"
-                      : commonMistake
-                        ? "bg-status-critical"
-                        : "bg-muted-foreground/45",
-                  )}
-                  style={{ width: `${share * 100}%` }}
-                />
-              </div>
-            )}
           </li>
         );
       })}

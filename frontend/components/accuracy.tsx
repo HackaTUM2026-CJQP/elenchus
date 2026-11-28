@@ -6,29 +6,6 @@ import {
 import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** A dot in the color of the accuracy band; empty ring without answers. */
-export function AccuracyDot({
-  fraction,
-  className,
-}: {
-  fraction: number | null | undefined;
-  className?: string;
-}) {
-  const band = accuracyBand(fraction);
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-block size-2.5 shrink-0 rounded-full",
-        band
-          ? ACCURACY_BANDS[band].fill
-          : "border-2 border-muted-foreground/50",
-        className,
-      )}
-    />
-  );
-}
-
 /**
  * Small bar plus percentage for lists and tables. The text stays in the
  * normal ink; the bar carries the band color.
@@ -90,7 +67,7 @@ export function AccuracyLegend({ className }: { className?: string }) {
             className={cn("size-2.5 rounded-full", ACCURACY_BANDS[band].fill)}
           />
           <span>
-            <span className="text-foreground">
+            <span className="text-foreground tabular-nums">
               {ACCURACY_BANDS[band].range}
             </span>{" "}
             {ACCURACY_BANDS[band].label.toLowerCase()}

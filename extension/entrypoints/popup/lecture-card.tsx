@@ -197,6 +197,11 @@ function statusLine(
         icon: Info,
         text: "No quizzes can be generated for this lecture.",
       };
+    case "course_not_enabled":
+      return {
+        icon: Info,
+        text: "Quizzes aren't enabled for this course yet. Your lecturer can turn them on.",
+      };
     case "failed":
       return {
         icon: TriangleAlert,
@@ -228,9 +233,13 @@ function LectureStatusCard({
   const status = statusLine(lecture, quizzesEnabled);
   const { score } = lecture;
   const StatusIcon = status.icon;
+  // The course's lecturer hasn't enabled quizzes: the per-lecture switch
+  // can't change that, so the status line is all the card says about it.
+  const courseNotEnabled = lecture.phase === "course_not_enabled";
   // Without questions and answers there is nothing to score or summarize:
   // the status line says so once and the card stays quiet.
-  const nothingToShow = lecture.phase === "no_questions" && score.asked === 0;
+  const nothingToShow =
+    (lecture.phase === "no_questions" || courseNotEnabled) && score.asked === 0;
 
   async function openSummary() {
     setSummaryError(null);
@@ -291,7 +300,7 @@ function LectureStatusCard({
               : ""}
           </p>
         ) : null}
-        {settings ? (
+        {settings && !courseNotEnabled ? (
           <SwitchRow
             label="Quizzes on this lecture"
             description={

@@ -127,7 +127,7 @@ class Term:
 
 @dataclass(frozen=True, slots=True)
 class Definition:
-    """``<subject> is <definition>`` as stated in a sentence."""
+    """`<subject> is <definition>` as stated in a sentence."""
 
     subject: str
     """As spoken, with its article ("a hash table", "der Gradientenabstieg")."""
@@ -137,7 +137,7 @@ class Definition:
 
 
 def detect_language(text: str, default: Language = "en") -> Language:
-    """German or English, by function words and umlauts; ``default`` if unsure."""
+    """German or English, by function words and umlauts; `default` if unsure."""
     words = [word.casefold() for word in WORD_RE.findall(text)]
     german = sum(word in _DE_MARKERS for word in words)
     german += 2 * sum(text.count(char) for char in "äöüßÄÖÜ")
@@ -165,7 +165,7 @@ def extract_terms(
     texts: Iterable[str], *, emphasized: Iterable[str] = (), limit: int = 60
 ) -> list[Term]:
     """Key terms (single words and two-word phrases) by frequency; terms that
-    also appear in ``emphasized`` texts (slides) weigh more."""
+    also appear in `emphasized` texts (slides) weigh more."""
     counts: Counter[str] = Counter()
     spellings: defaultdict[str, Counter[str]] = defaultdict(Counter)
     _count_terms(texts, counts, spellings)
@@ -205,7 +205,7 @@ def contains_term(text: str, term: str) -> bool:
 
 
 def blank_out(text: str, term: str, blank: str = "_____") -> str | None:
-    """``text`` with the first occurrence of ``term`` replaced by ``blank``."""
+    """`text` with the first occurrence of `term` replaced by `blank`."""
     pattern = _term_pattern(term)
     if pattern.search(text) is None:
         return None
@@ -213,7 +213,7 @@ def blank_out(text: str, term: str, blank: str = "_____") -> str | None:
 
 
 def find_definition(sentence: str, language: Language) -> Definition | None:
-    """Spot ``X is a/an/the ...`` (``X ist ein/eine/der ...``) sentences."""
+    """Spot `X is a/an/the ...` (`X ist ein/eine/der ...`) sentences."""
     text = sentence.strip().rstrip(".!…").strip()
     for separator in (": ", "? "):
         if separator in text:
@@ -233,7 +233,7 @@ def find_definition(sentence: str, language: Language) -> Definition | None:
 
 
 def keywords(text: str) -> set[str]:
-    """Content words of ``text``, reduced to a crude stem for overlap tests."""
+    """Content words of `text`, reduced to a crude stem for overlap tests."""
     return {
         _stem(word)
         for word in WORD_RE.findall(text)

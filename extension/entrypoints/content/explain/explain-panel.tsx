@@ -105,7 +105,7 @@ export function ExplainPanel({
     >
       <header className="flex items-start gap-2 border-b border-border px-3 py-2.5">
         <Sparkles
-          className="mt-0.5 size-4 shrink-0 text-violet-600 dark:text-violet-300"
+          className="mt-0.5 size-4 shrink-0 text-primary"
           aria-hidden="true"
         />
         <div className="min-w-0 flex-1">

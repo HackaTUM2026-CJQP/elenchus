@@ -11,6 +11,7 @@
 import type { QuizDataOut } from "@/lib/api-client";
 import {
   isStillProcessing,
+  loadFailurePhase,
   phaseFromQuizData,
   type LectureStatusSnapshot,
 } from "@/lib/lecture-status";
@@ -75,8 +76,10 @@ const RETRY_MAX_MS = 120_000;
  * the video stops on the break instead of up to a `timeupdate` later. */
 const PRECISE_PAUSE_WINDOW_MS = 600;
 
-type LoadError =
-  { kind: "offline"; message: string } | { kind: "failed"; message: string };
+interface LoadError {
+  kind: ReturnType<typeof loadFailurePhase>;
+  message: string;
+}
 
 export class LectureController implements ContentActions {
   private disposed = false;
@@ -135,6 +138,7 @@ export class LectureController implements ContentActions {
       summaryOpen: false,
       session: this.session,
       quizData: null,
+      courseNotEnabled: false,
     });
     this.cleanups.push(
       watchSettings((settings) => this.applySettings(settings)),
@@ -184,6 +188,7 @@ export class LectureController implements ContentActions {
       quiz: null,
       summaryOpen: false,
       quizData: null,
+      courseNotEnabled: false,
     });
   }
 
@@ -300,13 +305,33 @@ export class LectureController implements ContentActions {
     status: number | undefined,
     retry: () => Promise<void>,
   ): void {
-    if (status !== undefined && status >= 400 && status < 500) {
-      // TUM Live doesn't know the recording, or the request was refused.
-      this.loadError = { kind: "failed", message };
-      return;
+    const kind = loadFailurePhase(status);
+    this.loadError = { kind, message };
+    if (kind === "course_not_enabled") {
+      this.stopForDisabledCourse();
+    } else if (kind === "offline") {
+      this.setTimer(() => void retry(), this.nextRetryDelay());
     }
-    this.loadError = { kind: "offline", message };
-    this.setTimer(() => void retry(), this.nextRetryDelay());
+    // "failed": TUM Live doesn't know the recording, or the request was
+    // refused. Asking again won't help.
+  }
+
+  /**
+   * The lecturer hasn't enabled quizzes for this course, or turned them off
+   * while the lecture was still processing. Nothing is planned any more, so
+   * the video is never paused, and the backend isn't asked again on this page
+   * (a reload does). A quiz the extension had opened goes away and the video
+   * it paused plays on; the lecture summary keeps the student's own answers.
+   */
+  private stopForDisabledCourse(): void {
+    this.quizData = null;
+    this.plan = [];
+    this.clearPreciseTimer();
+    this.store.set({ courseNotEnabled: true });
+    if (this.store.get().quiz) {
+      const ended = this.player.player?.video.ended ?? false;
+      this.closeQuiz({ resume: !ended });
+    }
   }
 
   private nextRetryDelay(): number {

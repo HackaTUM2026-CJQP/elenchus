@@ -21,7 +21,7 @@ TUM Live is served at both `live.rbg.tum.de` and `tum.live`; handle both.
 The fields we use:
 
 - `stream`: `id`, `displayName`, `start` and `end` (ISO timestamps), `recording`, `liveNow`, `ended`, and `duration` in seconds (missing until the recording has been processed).
-- `course`: `id`, `name` (for example "Introduction to Deep Learning (IN2346)"), `slug`, `year`, `term` (`"W"` or `"S"`).
+- `course`: `id`, `name` (for example "Introduction to Programming (CIT5230000)"), `slug`, `year`, `term` (`"W"` or `"S"`).
 - `views[]`: one HLS playlist (`playlistUrl`) per `kind` (`WATCH_VIEW_KIND_COMBINED`, `_PRESENTATION`, `_CAMERA`). The lecture hall's settings can leave only one view, and the list is empty when nothing can be played.
 - `defaultLayout`: the layout the page opens with, a `WATCH_LAYOUT_*` value (`COMBINED`, `PRESENTATION`, `CAMERA` or `SPLIT`). It is not a view kind, so don't look up a view by it. `splitAvailable` says whether the split layout can be offered.
 - `subtitleLanguages`: the languages `GET /api/v2/streams/{slug}/{streamId}/subtitles/{lang}` has subtitles for. Empty means there is no transcript.
@@ -47,5 +47,7 @@ The backend needs the signed `playlistUrl`s to download a lecture's audio and sl
 
 - The backend uses the URLs only in memory while it processes that lecture. It never stores them in the database, never logs them, removes the `jwt` parameter from any error message, and sends them nowhere else.
 - The backend accepts only `https` URLs on TUM Live hosts (`live.rbg.tum.de`, `tum.live` and their subdomains), so a crafted URL can't make it fetch anything else.
+- It also accepts only playlists of the recording itself: their signed path starts with `/vod/<stream ID>/` (for example `/vod/76593/STREAM_VERSION_COMBINED/playlist.m3u8`) or, for older recordings, `/vod/<course slug>_<date><view>.mp4/`. Only courses whose lecturer approved processing are processed, so another course's playlist must not ride along.
+- The watch endpoint checks the slug before access (gocast `apiv2/server/authorization.go`): a wrong slug is 400 even anonymously, so a 401/403 for an anonymous request confirms the slug belongs to the stream's course.
 - If processing outlives the token, the next ingest call from a student brings a fresh URL.
 - Cookies, the session and `downloads[].url` never leave the browser.

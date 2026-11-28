@@ -1,5 +1,5 @@
 """Rephrasing (cached), weak-spot practice and "Explain what just happened",
-on the seeded demo lectures with the mock AI provider."""
+on the seeded demo lecture with the mock AI provider."""
 
 import base64
 from typing import Any
@@ -14,12 +14,10 @@ from app.services import providers
 from scripts.seed_demo import demo_question_id, load_demo_files, seed
 from tests.helpers import SpyAI, count, insert_lecture, insert_segments
 
-DL = 76593
-ILAB = 75078
-SOFTMAX = demo_question_id(DL, "softmax-as-soft-max-4fa2e413")
-L1_L2 = demo_question_id(DL, "l1-vs-l2-loss-4f5d2d4d")
-SIGMOID = demo_question_id(DL, "sigmoid-for-binary-classification-84d03c9b")
-XAVIER_KAIMING = demo_question_id(DL, "xavier-kaiming-variance")
+DEMO = 54307  # "W06U04 Error handling", Introduction to Programming
+CHECKED = demo_question_id(DEMO, "checked-exceptions-2c015172")
+FINALLY = demo_question_id(DEMO, "finally-block-194440a1")
+PROPAGATION = demo_question_id(DEMO, "exception-propagation-5851d0aa")
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(32)
 JPEG = b"\xff\xd8\xff\xe0" + bytes(32)
 
@@ -47,11 +45,11 @@ class TestRephrase:
     def test_generated_once_then_served_from_the_cache(
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
-        original = question_row(seeded, L1_L2)
-        first = client.post(f"/api/questions/{L1_L2}/rephrase", json={})
+        original = question_row(seeded, CHECKED)
+        first = client.post(f"/api/questions/{CHECKED}/rephrase", json={})
         assert first.status_code == 200, first.text
         rephrased = first.json()
-        assert rephrased["question_id"] == str(L1_L2)
+        assert rephrased["question_id"] == str(CHECKED)
         assert rephrased["question_text"] != original["question_text"]
         correct_text = original["options_json"][original["correct_option_index"]]
         assert rephrased["options"][rephrased["correct_option_index"]] == correct_text
@@ -66,7 +64,7 @@ class TestRephrase:
         assert context.window_end_sec == pytest.approx(original["covered_end_sec"] + 30)
         assert context.segments and context.lecture.language == "en"
 
-        cached = client.post(f"/api/questions/{L1_L2}/rephrase")
+        cached = client.post(f"/api/questions/{CHECKED}/rephrase")
         assert cached.status_code == 200
         assert cached.json() == rephrased
         assert len(ai.rephrase_calls) == 1
@@ -74,9 +72,9 @@ class TestRephrase:
     def test_force_new_generates_a_different_variant(
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
-        first = client.post(f"/api/questions/{L1_L2}/rephrase").json()
+        first = client.post(f"/api/questions/{CHECKED}/rephrase").json()
         fresh = client.post(
-            f"/api/questions/{L1_L2}/rephrase", json={"force_new": True}
+            f"/api/questions/{CHECKED}/rephrase", json={"force_new": True}
         )
         assert fresh.status_code == 200
         second = fresh.json()
@@ -86,27 +84,28 @@ class TestRephrase:
         assert question.previous_rephrasings == (first["question_text"],)
         # The newest one is cached from now on.
         assert (
-            client.post(f"/api/questions/{L1_L2}/rephrase").json()["id"] == second["id"]
+            client.post(f"/api/questions/{CHECKED}/rephrase").json()["id"]
+            == second["id"]
         )
         rows = "SELECT count(*) FROM question_rephrases WHERE question_id = %s"
-        assert count(seeded, rows, L1_L2) == 2
+        assert count(seeded, rows, CHECKED) == 2
 
     def test_seeded_rephrasings_are_served_newest_first(
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
-        response = client.post(f"/api/questions/{XAVIER_KAIMING}/rephrase").json()
-        assert response["question_text"].startswith("Why does Kaiming initialization")
+        response = client.post(f"/api/questions/{PROPAGATION}/rephrase").json()
+        assert response["question_text"].startswith("A method f() calls g()")
         assert ai.rephrase_calls == []
 
     def test_ai_failure_is_502_and_nothing_is_cached(
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
         ai.fail = True
-        response = client.post(f"/api/questions/{L1_L2}/rephrase")
+        response = client.post(f"/api/questions/{CHECKED}/rephrase")
         assert response.status_code == 502
         assert "Could not rephrase the question" in response.json()["detail"]
         rows = "SELECT count(*) FROM question_rephrases WHERE question_id = %s"
-        assert count(seeded, rows, L1_L2) == 0
+        assert count(seeded, rows, CHECKED) == 0
 
     def test_unknown_question(
         self, client: TestClient, db: Connection[DictRow]
@@ -118,7 +117,7 @@ class TestWeakSpots:
     def test_whole_processed_lecture_without_selectors(
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
-        response = client.post(f"/api/lectures/{DL}/weak-spot-questions", json={})
+        response = client.post(f"/api/lectures/{DEMO}/weak-spot-questions", json={})
         assert response.status_code == 200, response.text
         questions = response.json()["questions"]
         assert len(questions) == 3
@@ -126,9 +125,9 @@ class TestWeakSpots:
             UUID(question["id"])
             assert len(set(question["options"])) == 4
             assert 0 <= question["correct_option_index"] <= 3
-            assert 1535 <= question["answer_timestamp_sec"] <= 5787
+            assert 0 <= question["answer_timestamp_sec"] <= 2628
         context, requested, language = ai.weak_spot_calls[0]
-        assert (context.window_start_sec, context.window_end_sec) == (1535, 5787)
+        assert (context.window_start_sec, context.window_end_sec) == (0, 2628)
         assert requested == 3 and language == "en"
         assert context.focus_topics == ()
         stored = sum(len(item.questions) for item in load_demo_files())
@@ -136,7 +135,7 @@ class TestWeakSpots:
             seeded,
             "SELECT count(*) FROM questions q JOIN lectures l ON l.id = q.lecture_id "
             "WHERE l.tum_stream_id = %s",
-            DL,
+            DEMO,
         )
         assert len(context.avoid_questions) == lecture_questions
         # Practice questions are not stored with the lecture.
@@ -145,23 +144,23 @@ class TestWeakSpots:
     def test_question_ids_select_their_windows_and_topics(
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
-        softmax = question_row(seeded, SOFTMAX)
+        finally_block = question_row(seeded, FINALLY)
         response = client.post(
-            f"/api/lectures/{DL}/weak-spot-questions",
-            json={"question_ids": [str(SOFTMAX), str(uuid4())], "count": 2},
+            f"/api/lectures/{DEMO}/weak-spot-questions",
+            json={"question_ids": [str(FINALLY), str(uuid4())], "count": 2},
         )
         assert response.status_code == 200
         assert 1 <= len(response.json()["questions"]) <= 2
         context, requested, _ = ai.weak_spot_calls[0]
         assert requested == 2
         assert (context.window_start_sec, context.window_end_sec) == (
-            softmax["covered_start_sec"],
-            softmax["covered_end_sec"],
+            finally_block["covered_start_sec"],
+            finally_block["covered_end_sec"],
         )
-        assert context.focus_topics == ("softmax as soft max",)
+        assert context.focus_topics == ("finally block",)
         assert all(
-            s.end_sec > softmax["covered_start_sec"]
-            and s.start_sec < softmax["covered_end_sec"]
+            s.end_sec > finally_block["covered_start_sec"]
+            and s.start_sec < finally_block["covered_end_sec"]
             for s in context.segments
         )
 
@@ -169,39 +168,39 @@ class TestWeakSpots:
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
         client.post(
-            f"/api/lectures/{DL}/weak-spot-questions",
-            json={"time_windows": [{"start_sec": 3500, "end_sec": 3700}], "count": 1},
+            f"/api/lectures/{DEMO}/weak-spot-questions",
+            json={"time_windows": [{"start_sec": 1500, "end_sec": 1700}], "count": 1},
         )
         context, _, _ = ai.weak_spot_calls[-1]
-        assert (context.window_start_sec, context.window_end_sec) == (3500, 3700)
+        assert (context.window_start_sec, context.window_end_sec) == (1500, 1700)
 
         client.post(
-            f"/api/lectures/{DL}/weak-spot-questions",
-            json={"topic_tags": ["weight INITIALIZATION"]},
+            f"/api/lectures/{DEMO}/weak-spot-questions",
+            json={"topic_tags": ["CHECKED exceptions"]},
         )
         context, _, _ = ai.weak_spot_calls[-1]
         # Every question with that topic (also disabled ones), case-insensitive.
         windows = seeded.execute(
             "SELECT min(covered_start_sec) AS start, max(covered_end_sec) AS end "
-            "FROM questions WHERE topic_tag = 'Weight initialization'"
+            "FROM questions WHERE topic_tag = 'checked exceptions'"
         ).fetchone()
         assert windows is not None
         assert (context.window_start_sec, context.window_end_sec) == (
             windows["start"],
             windows["end"],
         )
-        assert context.focus_topics == ("weight INITIALIZATION",)
+        assert context.focus_topics == ("CHECKED exceptions",)
 
     def test_unknown_question_ids_fall_back_to_the_processed_range(
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
         response = client.post(
-            f"/api/lectures/{ILAB}/weak-spot-questions",
+            f"/api/lectures/{DEMO}/weak-spot-questions",
             json={"question_ids": [str(uuid4())], "count": 5},
         )
         assert response.status_code == 200
         context, requested, _ = ai.weak_spot_calls[0]
-        assert (context.window_start_sec, context.window_end_sec) == (908, 4503)
+        assert (context.window_start_sec, context.window_end_sec) == (0, 2628)
         assert requested == 5
         assert 1 <= len(response.json()["questions"]) <= 5
 
@@ -218,7 +217,7 @@ class TestWeakSpots:
     def test_invalid_requests(
         self, client: TestClient, seeded: Connection[DictRow], body: dict[str, Any]
     ) -> None:
-        response = client.post(f"/api/lectures/{DL}/weak-spot-questions", json=body)
+        response = client.post(f"/api/lectures/{DEMO}/weak-spot-questions", json=body)
         assert response.status_code == 422
 
     def test_no_transcript_yet_is_409(
@@ -237,7 +236,9 @@ class TestWeakSpots:
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
         ai.fail = True
-        assert client.post(f"/api/lectures/{DL}/weak-spot-questions").status_code == 502
+        assert (
+            client.post(f"/api/lectures/{DEMO}/weak-spot-questions").status_code == 502
+        )
         assert client.post("/api/lectures/999/weak-spot-questions").status_code == 404
 
 
@@ -246,7 +247,7 @@ class TestExplain:
         self, client: TestClient, seeded: Connection[DictRow], ai: SpyAI
     ) -> None:
         response = client.post(
-            f"/api/lectures/{DL}/explain",
+            f"/api/lectures/{DEMO}/explain",
             json={"current_time_sec": 2500, "messages": []},
         )
         assert response.status_code == 200, response.text
@@ -260,7 +261,13 @@ class TestExplain:
         assert context.segments
         assert all(s.end_sec > 2320 and s.start_sec < 2500 for s in context.segments)
         # Slides: the one already on screen at 2320 and those shown since.
-        assert [s.timestamp_sec for s in context.slides] == [2139.97, 2401.21, 2446.18]
+        assert [s.timestamp_sec for s in context.slides] == [
+            2309.7,
+            2391.47,
+            2427.57,
+            2457.97,
+            2480.8,
+        ]
 
     def test_window_starts_at_zero_near_the_beginning(
         self, client: TestClient, db: Connection[DictRow], ai: SpyAI
@@ -273,9 +280,9 @@ class TestExplain:
                 (
                     5,
                     12,
-                    "Gradient descent is an iterative method that follows the negative gradient.",
+                    "A try block contains the code that may throw an exception.",
                 ),
-                (14, 25, "The learning rate determines how large each step is."),
+                (14, 25, "The catch block right after it handles the exception."),
             ],
         )
         body = client.post(
@@ -291,15 +298,15 @@ class TestExplain:
             {"role": "user", "content": "Explain please"},
             {
                 "role": "assistant",
-                "content": "The softmax turns scores into probabilities.",
+                "content": "A checked exception has to be caught or declared.",
             },
             {
                 "role": "user",
-                "content": "Was bedeutet das genau? Ich verstehe nicht, warum die Summe eins ist.",
+                "content": "Was bedeutet das genau? Ich verstehe nicht, warum ich sie deklarieren muss.",
             },
         ]
         response = client.post(
-            f"/api/lectures/{DL}/explain",
+            f"/api/lectures/{DEMO}/explain",
             json={"current_time_sec": 2400, "messages": conversation},
         )
         assert response.status_code == 200
@@ -319,7 +326,7 @@ class TestExplain:
                 (
                     300,
                     310,
-                    "Der Gradientenabstieg ist ein iteratives Verfahren zur Optimierung.",
+                    "Eine Ausnahme wird mit throw ausgelöst und mit catch behandelt.",
                 )
             ],
         )
@@ -330,7 +337,7 @@ class TestExplain:
             json={
                 "current_time_sec": 400,
                 "messages": [
-                    {"role": "user", "content": "What is the learning rate used for?"}
+                    {"role": "user", "content": "What is a finally block used for?"}
                 ],
             },
         )
@@ -353,8 +360,8 @@ class TestExplain:
         kind: str,
     ) -> None:
         response = client.post(
-            f"/api/lectures/{DL}/explain",
-            json={"current_time_sec": 3000, "frame_image_base64": frame},
+            f"/api/lectures/{DEMO}/explain",
+            json={"current_time_sec": 2000, "frame_image_base64": frame},
         )
         assert response.status_code == 200, response.text
         passed = ai.explain_calls[0][2]
@@ -383,8 +390,8 @@ class TestExplain:
         message: str,
     ) -> None:
         response = client.post(
-            f"/api/lectures/{DL}/explain",
-            json={"current_time_sec": 3000, "frame_image_base64": frame},
+            f"/api/lectures/{DEMO}/explain",
+            json={"current_time_sec": 2000, "frame_image_base64": frame},
         )
         assert response.status_code == status
         assert message in response.json()["detail"]
@@ -409,7 +416,9 @@ class TestExplain:
     def test_invalid_requests(
         self, client: TestClient, seeded: Connection[DictRow], body: dict[str, Any]
     ) -> None:
-        assert client.post(f"/api/lectures/{DL}/explain", json=body).status_code == 422
+        assert (
+            client.post(f"/api/lectures/{DEMO}/explain", json=body).status_code == 422
+        )
 
     def test_unprocessed_part_is_409(
         self, client: TestClient, db: Connection[DictRow]
@@ -422,12 +431,12 @@ class TestExplain:
             processed_until_sec=3035,
         )
         insert_segments(
-            db, lecture_id, [(2900, 2910, "The softmax is a function that normalizes.")]
+            db, lecture_id, [(2900, 2910, "A checked exception must be declared.")]
         )
         late = client.post("/api/lectures/7/explain", json={"current_time_sec": 5000})
         assert late.status_code == 409
         assert "hasn't been processed yet" in late.json()["detail"]
-        early = client.post("/api/lectures/7/explain", json={"current_time_sec": 3000})
+        early = client.post("/api/lectures/7/explain", json={"current_time_sec": 2000})
         assert early.status_code == 200
 
     def test_ai_failure_and_unknown_lecture(
@@ -435,7 +444,7 @@ class TestExplain:
     ) -> None:
         ai.fail = True
         response = client.post(
-            f"/api/lectures/{DL}/explain", json={"current_time_sec": 3000}
+            f"/api/lectures/{DEMO}/explain", json={"current_time_sec": 2000}
         )
         assert response.status_code == 502
         assert (
@@ -457,7 +466,7 @@ class TestDemoDataWithMockAI:
             "JOIN lectures l ON l.id = q.lecture_id"
         ).fetchall()
         assert len(questions) == sum(len(item.questions) for item in load_demo_files())
-        assert {row["tum_stream_id"] for row in questions} == {DL, ILAB}
+        assert {row["tum_stream_id"] for row in questions} == {DEMO}
         for row in questions:
             rephrase = client.post(f"/api/questions/{row['id']}/rephrase")
             assert rephrase.status_code == 200, (row, rephrase.text)
@@ -475,7 +484,7 @@ class TestDemoDataWithMockAI:
             "SELECT b.timestamp_sec, l.tum_stream_id FROM break_slots b "
             "JOIN lectures l ON l.id = b.lecture_id"
         ).fetchall()
-        assert len(slots) >= 20
+        assert len(slots) >= 9
         for slot in slots:
             response = client.post(
                 f"/api/lectures/{slot['tum_stream_id']}/explain",

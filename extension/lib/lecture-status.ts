@@ -19,20 +19,24 @@ export type LecturePhase =
   | "no_questions"
   /** The backend could not process this recording. */
   | "failed"
+  /** The course's lecturer hasn't enabled quizzes: the backend refuses the
+   * lecture (HTTP 403), so no quiz is shown and the video is never paused. */
+  | "course_not_enabled"
   /** The backend can't be reached right now. */
   | "offline";
 
 export interface LectureStatusSnapshot {
   tumStreamId: number;
   courseSlug: string;
-  /** The course's name from TUM Live, e.g. "Introduction to Deep Learning
-   * (IN2346)", when known. */
+  /** The course's name from TUM Live, e.g. "Introduction to Programming
+   * (CIT5230000)", when known. */
   courseName: string | null;
   title: string | null;
   phase: LecturePhase;
   /** The backend's processing status, null before it answered. */
   backendStatus: LectureStatus | null;
-  /** A user-facing reason for `failed` and `offline`. */
+  /** A user-facing reason for `failed`, `course_not_enabled` and
+   * `offline`. */
   message: string | null;
   /** Recording second up to which quizzes are prepared. */
   processedUntilSec: number;
@@ -66,6 +70,27 @@ export function phaseFromQuizData(
     case "completed":
       return quizData.questions.length > 0 ? "ready" : "no_questions";
   }
+}
+
+/** The status the backend answers with when the course's lecturer hasn't
+ * enabled quizzes (ingest, quiz data and the other student endpoints). */
+export const COURSE_NOT_ENABLED_STATUS = 403;
+
+/** Why the lecture couldn't be loaded, from the HTTP status of the failed
+ * ingest or quiz-data call (undefined when the backend didn't answer). Only
+ * `offline` is worth retrying: a refused course stays refused until its
+ * lecturer turns quizzes on, so the student reloads the page then. */
+export function loadFailurePhase(
+  status: number | undefined,
+): Extract<LecturePhase, "course_not_enabled" | "failed" | "offline"> {
+  if (status === COURSE_NOT_ENABLED_STATUS) {
+    return "course_not_enabled";
+  }
+  if (status !== undefined && status >= 400 && status < 500) {
+    // TUM Live doesn't know the recording, or the request was refused.
+    return "failed";
+  }
+  return "offline";
 }
 
 /** Whether the backend is still working on the lecture, so quiz data should

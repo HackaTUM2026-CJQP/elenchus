@@ -1,20 +1,25 @@
 """Question pool management, cached rephrasings and weak-spot practice.
 
 Rephrasing and weak-spot practice call the AI, so those endpoints take no
-request-scoped ``DbConn``: they hold a pool connection only around their SQL.
+request-scoped `DbConn`: they hold a pool connection only around their SQL.
 """
 
 from typing import Annotated, Any, LiteralString
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Body, Response
+from fastapi import APIRouter, Body, Response, status
 from psycopg import Connection, sql
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from app.analytics.router import question_stats
 from app.db import DbConn, pool
-from app.dependencies import StreamId, error_responses, lecture_id
+from app.dependencies import (
+    StreamId,
+    ensure_course_enabled,
+    error_responses,
+    lecture_id,
+)
 from app.models import Language
 from app.questions.schemas import (
     QuestionCreate,
@@ -77,7 +82,10 @@ _QUESTION_GONE = "This question doesn't exist (any more)."
 _rephrase_locks = KeyedLocks[UUID]()
 
 
-@router.get("/lectures/{tum_stream_id}/questions", responses=error_responses(404))
+@router.get(
+    "/lectures/{tum_stream_id}/questions",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
 def list_lecture_questions(
     tum_stream_id: StreamId, db: DbConn
 ) -> list[QuestionWithStats]:
@@ -98,8 +106,8 @@ def list_lecture_questions(
 
 @router.post(
     "/lectures/{tum_stream_id}/questions",
-    status_code=201,
-    responses=error_responses(404),
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
 )
 def create_lecture_question(
     tum_stream_id: StreamId, body: QuestionCreate, db: DbConn
@@ -141,10 +149,13 @@ def create_lecture_question(
     return _get_question(db, row["id"])
 
 
-@router.patch("/questions/{question_id}", responses=error_responses(400, 404))
+@router.patch(
+    "/questions/{question_id}",
+    responses=error_responses(status.HTTP_400_BAD_REQUEST, status.HTTP_404_NOT_FOUND),
+)
 def update_question(question_id: UUID, body: QuestionUpdate, db: DbConn) -> QuestionOut:
     """Edit, verify, pin, enable or disable a question."""
-    # Only the fields sent change. Editing an AI question keeps ``source``.
+    # Only the fields sent change. Editing an AI question keeps `source`.
     changes = body.model_dump(exclude_unset=True)
     with db.transaction():
         current = db.execute(
@@ -192,7 +203,9 @@ def update_question(question_id: UUID, body: QuestionUpdate, db: DbConn) -> Ques
 
 
 @router.delete(
-    "/questions/{question_id}", status_code=204, responses=error_responses(404)
+    "/questions/{question_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
 )
 def delete_question(question_id: UUID, db: DbConn) -> Response:
     deleted = db.execute(
@@ -200,17 +213,24 @@ def delete_question(question_id: UUID, db: DbConn) -> Response:
     ).fetchone()
     if deleted is None:
         raise NotFoundError(_QUESTION_GONE)
-    return Response(status_code=204)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/questions/{question_id}/rephrase", responses=error_responses(404, 502))
+@router.post(
+    "/questions/{question_id}/rephrase",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_502_BAD_GATEWAY,
+    ),
+)
 def rephrase_question(
     question_id: UUID, body: Annotated[RephraseRequest | None, Body()] = None
 ) -> RephraseOut:
     """A rephrased variant of the question (same concept, fresh wording and
-    distractors), cached unless ``force_new``."""
+    distractors), cached unless `force_new`."""
     # The newest cached rephrasing, or a newly generated one when there is none
-    # or ``force_new`` is set. Concurrent requests for one question share one
+    # or `force_new` is set. Concurrent requests for one question share one
     # generation.
     force_new = body.force_new if body is not None else False
     with _rephrase_locks.hold(question_id):
@@ -218,13 +238,15 @@ def rephrase_question(
             question = conn.execute(
                 "SELECT q.id, q.question_text, q.options_json, q.correct_option_index, "
                 "q.explanation, q.topic_tag, q.answer_timestamp_sec, "
-                "q.covered_start_sec, q.covered_end_sec, l.tum_stream_id "
+                "q.covered_start_sec, q.covered_end_sec, l.tum_stream_id, "
+                "c.name AS course_name, c.allowed_for_processing "
                 "FROM questions q JOIN lectures l ON l.id = q.lecture_id "
-                "WHERE q.id = %s",
+                "JOIN courses c ON c.id = l.course_id WHERE q.id = %s",
                 (question_id,),
             ).fetchone()
             if question is None:
                 raise NotFoundError(_QUESTION_GONE)
+            ensure_course_enabled(question)
             previous = conn.execute(
                 "SELECT id, question_id, question_text, options_json, "
                 "correct_option_index, explanation, created_at "
@@ -286,7 +308,12 @@ def rephrase_question(
 
 @router.post(
     "/lectures/{tum_stream_id}/weak-spot-questions",
-    responses=error_responses(404, 409, 502),
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_409_CONFLICT,
+        status.HTTP_502_BAD_GATEWAY,
+    ),
 )
 def generate_weak_spot_questions(
     tum_stream_id: StreamId, body: Annotated[WeakSpotRequest | None, Body()] = None
@@ -373,11 +400,11 @@ def generate_weak_spot_questions(
     )
 
 
-# Question rows (the ``lectures`` feature's quiz data uses them too)
+# Question rows (the `lectures` feature's quiz data uses them too)
 
 
 def question_query(clauses: LiteralString) -> sql.Composed:
-    """The question SELECT followed by static ``clauses`` (with %s parameters)."""
+    """The question SELECT followed by static `clauses` (with %s parameters)."""
     return sql.SQL("{} {}").format(_QUESTION_SELECT, sql.SQL(clauses))
 
 

@@ -2,8 +2,8 @@
 
 Accuracy is correct / answered: skipped attempts count as skipped, not as
 wrong. A question needs attention when it is active, has at least
-``MIN_ANSWERED_FOR_ATTENTION`` answered attempts and an accuracy below
-``ATTENTION_ACCURACY``.
+`MIN_ANSWERED_FOR_ATTENTION` answered attempts and an accuracy below
+`ATTENTION_ACCURACY`.
 """
 
 from collections import defaultdict
@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 from psycopg import Connection
 from psycopg.rows import DictRow
 
@@ -28,7 +28,12 @@ from app.analytics.schemas import (
     QuestionAnalytics,
 )
 from app.db import DbConn
-from app.dependencies import StreamId, error_responses, lecture_id
+from app.dependencies import (
+    StreamId,
+    ensure_course_enabled,
+    error_responses,
+    lecture_id,
+)
 from app.models import OPTION_COUNT
 from app.schemas.common import (
     FeedbackCommentOut,
@@ -74,22 +79,27 @@ ORDER BY q.answer_timestamp_sec, q.created_at
 
 @router.post(
     "/questions/{question_id}/attempts",
-    status_code=201,
-    responses=error_responses(404),
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
 )
 def submit_attempt(
     question_id: UUID, body: AttemptCreate, db: DbConn
 ) -> AttemptRecorded:
     """Count a student's first attempt at a question, anonymously."""
-    # Later attempts of the same install are ignored. ``is_correct`` records the
+    # Later attempts of the same install are ignored. `is_correct` records the
     # answer key at the time of the attempt; the statistics compare the selected
     # option with the current key instead, so a corrected answer key re-scores
     # earlier attempts and accuracy always agrees with the option histogram.
     question = db.execute(
-        "SELECT correct_option_index FROM questions WHERE id = %s", (question_id,)
+        "SELECT q.correct_option_index, c.name AS course_name, "
+        "c.allowed_for_processing FROM questions q "
+        "JOIN lectures l ON l.id = q.lecture_id JOIN courses c ON c.id = l.course_id "
+        "WHERE q.id = %s",
+        (question_id,),
     ).fetchone()
     if question is None:
         raise NotFoundError("This question doesn't exist (any more).")
+    ensure_course_enabled(question)
     selected = None if body.skipped else body.selected_option_index
     is_correct = selected is not None and selected == question["correct_option_index"]
     try:
@@ -124,6 +134,20 @@ def _ensure_question_exists(conn: Connection[DictRow], question_id: UUID) -> Non
         raise NotFoundError("This question doesn't exist (any more).")
 
 
+def _ensure_feedback_allowed(conn: Connection[DictRow], question_id: UUID) -> None:
+    """A 404 for an unknown question, a 403 when its course isn't enabled
+    (like attempts: nothing about a course is stored without the approval)."""
+    question = conn.execute(
+        "SELECT c.name AS course_name, c.allowed_for_processing FROM questions q "
+        "JOIN lectures l ON l.id = q.lecture_id JOIN courses c ON c.id = l.course_id "
+        "WHERE q.id = %s",
+        (question_id,),
+    ).fetchone()
+    if question is None:
+        raise NotFoundError("This question doesn't exist (any more).")
+    ensure_course_enabled(question)
+
+
 def _feedback_counts(conn: Connection[DictRow], question_id: UUID) -> tuple[int, int]:
     counts = conn.execute(
         """
@@ -142,7 +166,7 @@ def _feedback_counts(conn: Connection[DictRow], question_id: UUID) -> tuple[int,
 
 @router.post(
     "/questions/{question_id}/feedback",
-    responses=error_responses(404),
+    responses=error_responses(status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
 )
 def submit_feedback(
     question_id: UUID, body: FeedbackCreate, db: DbConn
@@ -150,7 +174,7 @@ def submit_feedback(
     """Record or update a student's anonymous thumbs-up / thumbs-down vote."""
     try:
         with db.transaction():
-            _ensure_question_exists(db, question_id)
+            _ensure_feedback_allowed(db, question_id)
             db.execute(
                 """
                 INSERT INTO question_feedback (
@@ -179,7 +203,7 @@ def submit_feedback(
 
 @router.delete(
     "/questions/{question_id}/feedback",
-    responses=error_responses(404),
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
 )
 def delete_feedback(
     question_id: UUID,
@@ -241,7 +265,10 @@ def _load_feedback_details(
     return reasons, comments
 
 
-@router.get("/lectures/{tum_stream_id}/analytics", responses=error_responses(404))
+@router.get(
+    "/lectures/{tum_stream_id}/analytics",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
 def get_lecture_analytics(tum_stream_id: StreamId, db: DbConn) -> AnalyticsOut:
     """Accuracy, option distribution, rewatch and skip rates, hard topics."""
     lec_id = lecture_id(db, tum_stream_id)
@@ -311,7 +338,7 @@ def question_stats(
     conn: Connection[DictRow], lecture_id: UUID
 ) -> dict[UUID, QuestionStats]:
     """Statistics of every question of a lecture, keyed by question ID (the
-    question list of the ``questions`` feature shows them)."""
+    question list of the `questions` feature shows them)."""
     reasons_by_q, comments_by_q = _load_feedback_details(conn, lecture_id)
     return {
         row["id"]: _Counts(row).stats(

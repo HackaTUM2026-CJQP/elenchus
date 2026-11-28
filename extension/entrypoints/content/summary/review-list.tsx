@@ -17,12 +17,12 @@ const RESULT_BADGES: Record<
 > = {
   correct: {
     label: "Correct",
-    className: "bg-emerald-600/12 text-emerald-700 dark:text-emerald-400",
+    className: "bg-primary/10 text-correct-ink dark:bg-primary/20",
     Icon: CircleCheck,
   },
   wrong: {
     label: "Wrong",
-    className: "bg-red-600/12 text-red-700 dark:text-red-400",
+    className: "bg-wrong-surface text-wrong-ink",
     Icon: CircleX,
   },
   skipped: {
@@ -70,9 +70,11 @@ export function ReviewList({
           aria-label={`Quiz ${group.quizNumber}`}
           className="flex flex-col gap-2"
         >
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Quiz {group.quizNumber} · paused at{" "}
-            {formatClock(group.quizPlayerSec)}
+          <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+            Quiz {group.quizNumber}
+            <span className="text-caption font-normal text-muted-foreground tabular-nums">
+              paused at {formatClock(group.quizPlayerSec)}
+            </span>
           </h3>
           <ol className="flex flex-col gap-2">
             {group.items.map((item) => (
@@ -115,14 +117,14 @@ function ReviewItem({
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg bg-muted/50 p-3">
+    <li className="flex flex-col gap-2.5 rounded-lg border p-3">
       <div className="flex items-start justify-between gap-3">
         <p lang={language} className="leading-snug font-medium">
           {question.question_text}
         </p>
         <span
           className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+            "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium",
             badge.className,
           )}
         >
@@ -139,11 +141,8 @@ function ReviewItem({
               key={index}
               className={cn(
                 "flex items-start gap-2 rounded-md px-2 py-1",
-                isCorrect &&
-                  "bg-emerald-600/12 text-emerald-900 dark:text-emerald-100",
-                isSelected &&
-                  !isCorrect &&
-                  "bg-red-600/12 text-red-900 dark:text-red-100",
+                isCorrect && "bg-correct/[0.08]",
+                isSelected && !isCorrect && "bg-wrong-surface",
                 !isCorrect && !isSelected && "text-muted-foreground",
               )}
             >
@@ -154,7 +153,12 @@ function ReviewItem({
                 {option}
               </span>
               {isSelected || isCorrect ? (
-                <span className="ml-auto shrink-0 text-xs font-medium">
+                <span
+                  className={cn(
+                    "ml-auto shrink-0 text-xs font-medium",
+                    isCorrect ? "text-correct-ink" : "text-wrong-ink",
+                  )}
+                >
                   {isSelected && isCorrect
                     ? "Your answer, correct"
                     : isSelected
@@ -181,7 +185,7 @@ function ReviewItem({
           size="sm"
           onClick={() => onRewatch(question.answer_timestamp_sec)}
           aria-label={`Rewatch the explanation at ${formatClock(item.answerPlayerSec)}`}
-          className="focus-visible:ring-ring/60"
+          className="-mr-1.5 text-primary-ink hover:bg-primary/8 hover:text-primary-ink"
         >
           <RotateCcw aria-hidden="true" />
           Rewatch at {formatClock(item.answerPlayerSec)}

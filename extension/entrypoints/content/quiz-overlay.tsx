@@ -8,8 +8,6 @@ import { cn } from "cn";
 import {
   ArrowRight,
   BadgeCheck,
-  CircleCheck,
-  CircleX,
   Play,
   RotateCcw,
   SkipForward,
@@ -18,7 +16,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 
-import { formatPercent, OPTION_LETTERS } from "@/lib/format";
+import { formatClock, formatPercent, OPTION_LETTERS } from "@/lib/format";
 import {
   currentQuestion,
   flowScore,
@@ -28,6 +26,16 @@ import {
 } from "@/lib/quiz/quiz-flow";
 import type { LectureScore, QuestionFeedbackRecord } from "@/lib/session-store";
 
+import {
+  AccuracyMeter,
+  AnswerOption,
+  CARD_BODY,
+  CARD_FOOTER,
+  CARD_HEADER,
+  FeedbackNote,
+  optionState,
+  ResultList,
+} from "./answer-ui";
 import { isOwnEnterTarget, isPlainKey, trapTab } from "./dialog-keys";
 import {
   DownvoteReasonPanel,
@@ -117,7 +125,7 @@ export function QuizOverlay({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="m-auto flex w-full max-w-xl flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground shadow-2xl ring-1 ring-foreground/10 @md:gap-4 @md:p-5"
+        className="m-auto flex w-full max-w-xl flex-col overflow-hidden rounded-xl bg-card text-card-foreground shadow-2xl ring-1 ring-foreground/10"
       >
         {quiz.phase === "summary" ? (
           <BlockSummary
@@ -147,32 +155,31 @@ function SourceBadge({ question }: { question: QuizQuestion }) {
   const verified =
     question.source === "lecturer" || question.is_verified_by_lecturer;
   return verified ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/12 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+    <span className="inline-flex h-6 items-center gap-1 rounded-md bg-primary/10 px-2 text-xs font-medium text-primary-ink dark:bg-primary/20">
       <BadgeCheck className="size-3.5" aria-hidden="true" />
       Verified by Lecturer
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-violet-600/12 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">
+    <span className="inline-flex h-6 items-center gap-1 rounded-md bg-muted px-2 text-xs font-medium text-muted-foreground">
       <Sparkles className="size-3.5" aria-hidden="true" />
       AI-generated
     </span>
   );
 }
 
+/** The student's score on the whole lecture, once there is one. */
 function ScoreChip({ score }: { score: LectureScore }) {
-  const label =
-    score.accuracy === null
-      ? "No lecture score yet"
-      : `Lecture score: ${formatPercent(score.accuracy)} correct`;
+  if (score.accuracy === null) {
+    return null;
+  }
+  const label = `Lecture score: ${formatPercent(score.accuracy)} correct`;
   return (
     <span
-      className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums"
+      className="inline-flex h-6 items-center rounded-md bg-muted px-2 text-xs font-medium text-muted-foreground tabular-nums"
       title={label}
     >
       <span className="sr-only">{label}</span>
-      <span aria-hidden="true">
-        {score.accuracy === null ? "–" : formatPercent(score.accuracy)}
-      </span>
+      <span aria-hidden="true">Score {formatPercent(score.accuracy)}</span>
     </span>
   );
 }
@@ -181,10 +188,31 @@ function Kbd({ children }: { children: string }) {
   return (
     <kbd
       aria-hidden="true"
-      className="ml-1 hidden rounded border border-current/25 px-1 font-sans text-[0.7rem] leading-4 opacity-70 @md:inline"
+      className="ml-0.5 hidden rounded border border-current/30 px-1 font-sans text-[0.6875rem] leading-4 opacity-80 @md:inline"
     >
       {children}
     </kbd>
+  );
+}
+
+/** One short bar per question: answered ones in their result color. */
+function Progress({ quiz }: { quiz: QuizFlowState }) {
+  return (
+    <span className="flex gap-1" aria-hidden="true">
+      {quiz.results.map((result, index) => (
+        <span
+          key={quiz.questions[index]?.id ?? index}
+          className={cn(
+            "h-1 w-5 rounded-full",
+            result === "correct" && "bg-correct",
+            result === "wrong" && "bg-wrong",
+            result === "skipped" && "bg-muted-foreground/40",
+            result === null &&
+              (index === quiz.index ? "bg-navy" : "bg-foreground/12"),
+          )}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -230,13 +258,13 @@ function QuestionView({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p
-          id={titleId}
-          className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
-        >
-          Question {quiz.index + 1} of {quiz.questions.length}
-        </p>
+      <div className={CARD_HEADER}>
+        <div className="flex items-center gap-3">
+          <p id={titleId} className="text-sm font-semibold">
+            Question {quiz.index + 1} of {quiz.questions.length}
+          </p>
+          <Progress quiz={quiz} />
+        </div>
         <div className="flex items-center gap-1.5">
           <SourceBadge question={question} />
           {answered ? (
@@ -257,134 +285,84 @@ function QuestionView({
         </div>
       </div>
 
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-base leading-snug font-semibold outline-none @md:text-lg"
-      >
-        {question.question_text}
-      </h2>
+      <div className={CARD_BODY}>
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-base leading-snug font-semibold outline-none @md:text-[1.0625rem]"
+        >
+          {question.question_text}
+        </h2>
 
-      {answered ? (
-        <DownvoteReasonPanel
-          key={`${question.id}-${feedback?.vote ?? "none"}`}
-          questionId={question.id}
-          feedback={feedback}
-          open={reasonOpen}
-          onClose={() => setReasonOpen(false)}
-          onSubmit={(id, payload) => actions.submitFeedback(id, payload)}
-        />
-      ) : null}
+        {answered ? (
+          <DownvoteReasonPanel
+            key={`${question.id}-${feedback?.vote ?? "none"}`}
+            questionId={question.id}
+            feedback={feedback}
+            open={reasonOpen}
+            onClose={() => setReasonOpen(false)}
+            onSubmit={(id, payload) => actions.submitFeedback(id, payload)}
+          />
+        ) : null}
 
-      <div
-        role="group"
-        aria-label="Answer options"
-        className="grid gap-2"
-        aria-describedby={answered ? `${titleId}-feedback` : undefined}
-      >
-        {quiz.order.map((optionIndex, displayIndex) => {
-          const text = question.options[optionIndex] ?? "";
-          const isCorrectOption = optionIndex === question.correct_option_index;
-          const isSelected = optionIndex === selected;
-          const letter = OPTION_LETTERS[displayIndex] ?? "";
-          let state: "idle" | "correct" | "wrong" | "dim" = "idle";
-          if (answered) {
-            state = isCorrectOption ? "correct" : isSelected ? "wrong" : "dim";
-          }
-          return (
-            <button
+        <div
+          role="group"
+          aria-label="Answer options"
+          className="grid gap-2"
+          aria-describedby={answered ? `${titleId}-feedback` : undefined}
+        >
+          {quiz.order.map((optionIndex, displayIndex) => (
+            <AnswerOption
               key={`${question.id}-${optionIndex}`}
-              type="button"
+              letter={OPTION_LETTERS[displayIndex] ?? ""}
+              text={question.options[optionIndex] ?? ""}
+              state={optionState(
+                answered,
+                optionIndex === question.correct_option_index,
+                optionIndex === selected,
+              )}
+              isSelected={optionIndex === selected}
               disabled={answered}
               onClick={() => actions.answer(displayIndex)}
-              aria-label={`${letter}: ${text}${
-                state === "correct"
-                  ? isSelected
-                    ? " (your answer, correct)"
-                    : " (correct answer)"
-                  : state === "wrong"
-                    ? " (your answer, wrong)"
-                    : ""
-              }`}
-              className={cn(
-                "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-default @md:text-base",
-                state === "idle" &&
-                  "border-border bg-background hover:border-foreground/30 hover:bg-muted",
-                state === "correct" &&
-                  "border-emerald-600 bg-emerald-600/12 text-emerald-900 dark:text-emerald-100",
-                state === "wrong" &&
-                  "border-red-600 bg-red-600/12 text-red-900 dark:text-red-100",
-                state === "dim" && "border-border bg-background opacity-55",
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "flex size-6 shrink-0 items-center justify-center rounded-md border text-xs font-semibold",
-                  state === "correct" &&
-                    "border-emerald-600 bg-emerald-600 text-white",
-                  state === "wrong" && "border-red-600 bg-red-600 text-white",
-                )}
-              >
-                {state === "correct" ? (
-                  <CircleCheck className="size-4" />
-                ) : state === "wrong" ? (
-                  <CircleX className="size-4" />
-                ) : (
-                  letter
-                )}
-              </span>
-              <span className="min-w-0 pt-0.5 break-words">{text}</span>
-            </button>
-          );
-        })}
+            />
+          ))}
+        </div>
+
+        <div
+          id={`${titleId}-feedback`}
+          role="status"
+          aria-live="polite"
+          className="empty:hidden"
+        >
+          {answered ? (
+            <FeedbackNote
+              correct={correct}
+              correctLetter={OPTION_LETTERS[correctDisplay] ?? ""}
+              explanation={question.explanation}
+              action={
+                feedback?.vote === "down" && !reasonOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setReasonOpen(true)}
+                    className="rounded px-1.5 py-0.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+                  >
+                    {feedback.reason || feedback.comment
+                      ? "Edit reason"
+                      : "Add reason"}
+                  </button>
+                ) : null
+              }
+            />
+          ) : null}
+        </div>
       </div>
 
-      <div id={`${titleId}-feedback`} role="status" aria-live="polite">
-        {answered ? (
-          <div
-            className={cn(
-              "rounded-lg border-l-4 px-3 py-2 text-sm",
-              correct
-                ? "border-emerald-600 bg-emerald-600/8"
-                : "border-red-600 bg-red-600/8",
-            )}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-semibold">
-                {correct
-                  ? "Correct!"
-                  : `Not quite. The correct answer is ${
-                      OPTION_LETTERS[correctDisplay] ?? ""
-                    }.`}
-              </p>
-              {feedback?.vote === "down" && !reasonOpen ? (
-                <button
-                  type="button"
-                  onClick={() => setReasonOpen(true)}
-                  className="rounded px-1.5 py-0.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-                >
-                  {feedback.reason || feedback.comment
-                    ? "Edit reason"
-                    : "Add reason"}
-                </button>
-              ) : null}
-            </div>
-            {question.explanation ? (
-              <p className="mt-1 leading-relaxed text-muted-foreground">
-                {question.explanation}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className={CARD_FOOTER}>
         <Button
           variant="ghost"
           size="sm"
           onClick={() => actions.rewatch()}
-          className="focus-visible:ring-ring/60"
+          className="-ml-1.5 text-primary-ink hover:bg-primary/8 hover:text-primary-ink"
         >
           <RotateCcw aria-hidden="true" />
           {answered ? "Rewatch this part" : "Unsure? Rewatch this part"}
@@ -395,7 +373,7 @@ function QuestionView({
             size="sm"
             onClick={() => actions.skip()}
             aria-keyshortcuts="Escape"
-            className="text-muted-foreground focus-visible:ring-ring/60"
+            className="text-muted-foreground"
           >
             <SkipForward aria-hidden="true" />
             Skip quiz
@@ -404,9 +382,10 @@ function QuestionView({
           {answered ? (
             <Button
               ref={nextRef}
+              size="lg"
               onClick={() => actions.next()}
               aria-keyshortcuts="Enter"
-              className="focus-visible:ring-ring/60"
+              className="px-3.5"
             >
               {isLast ? "See results" : "Next question"}
               <ArrowRight aria-hidden="true" />
@@ -418,12 +397,6 @@ function QuestionView({
     </>
   );
 }
-
-const RESULT_LABELS: Record<QuestionResult, string> = {
-  correct: "correct",
-  wrong: "wrong",
-  skipped: "skipped",
-};
 
 function BlockSummary({
   quiz,
@@ -438,6 +411,10 @@ function BlockSummary({
 }) {
   const continueRef = useRef<HTMLButtonElement>(null);
   const score = flowScore(quiz);
+  const accuracy = score.answered > 0 ? score.correct / score.answered : null;
+  const toRevisit = quiz.results.filter(
+    (result: QuestionResult | null) => result !== "correct",
+  ).length;
 
   useEffect(() => {
     continueRef.current?.focus({ preventScroll: true });
@@ -445,46 +422,46 @@ function BlockSummary({
 
   return (
     <>
-      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        Quiz complete
-      </p>
-      <h2 id={titleId} className="text-lg font-semibold @md:text-xl">
-        {score.correct} of {score.total} correct
-      </h2>
-      <ol className="flex flex-wrap gap-2" aria-label="Results per question">
-        {quiz.results.map((result, index) => {
-          const label = `Question ${index + 1}: ${
-            result ? RESULT_LABELS[result] : "not answered"
-          }`;
-          return (
-            <li
-              key={quiz.questions[index]?.id ?? index}
-              className={cn(
-                "size-3 rounded-full",
-                result === "correct" && "bg-emerald-600",
-                result === "wrong" && "bg-red-600",
-                (result === "skipped" || result === null) &&
-                  "bg-muted-foreground/40",
-              )}
-              title={label}
-            >
-              <span className="sr-only">{label}</span>
-            </li>
-          );
-        })}
-      </ol>
-      {score.skipped > 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {score.skipped} skipped. Skipped questions come back in the lecture
-          summary.
+      <div className={CARD_HEADER}>
+        <p className="text-sm font-semibold">Quiz complete</p>
+        <p className="text-caption text-muted-foreground tabular-nums">
+          Paused at {formatClock(quiz.resumeAtPlayerSec)}
         </p>
-      ) : null}
-      <div className="flex justify-end">
+      </div>
+
+      <div className={CARD_BODY}>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <h2
+            id={titleId}
+            className="text-xl font-semibold tabular-nums @md:text-2xl"
+          >
+            {score.correct} of {score.total} correct
+          </h2>
+          {accuracy !== null ? (
+            <AccuracyMeter fraction={accuracy} className="pb-1" />
+          ) : null}
+        </div>
+        <ResultList
+          items={quiz.questions.map((question, index) => ({
+            key: question.id,
+            text: question.question_text,
+            result: quiz.results[index] ?? null,
+          }))}
+        />
+      </div>
+
+      <div className={CARD_FOOTER}>
+        <p className="text-caption text-muted-foreground">
+          {toRevisit > 0
+            ? "Mistakes and skipped questions come back in the lecture summary."
+            : "Every answer correct."}
+        </p>
         <Button
           ref={continueRef}
+          size="lg"
           onClick={() => actions.continueWatching()}
           aria-keyshortcuts="Enter"
-          className="focus-visible:ring-ring/60"
+          className="ml-auto px-3.5"
         >
           <Play aria-hidden="true" />
           Continue watching

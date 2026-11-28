@@ -27,6 +27,9 @@ export interface ContentState {
   session: LectureSession | null;
   /** The lecture's questions for the summary; null until loaded. */
   quizData: QuizDataOut | null;
+  /** The backend refused the lecture because its course's lecturer hasn't
+   * enabled quizzes: no quiz and no "Explain what just happened". */
+  courseNotEnabled: boolean;
   /** Follow TUM Live's dark mode. */
   dark: boolean;
   /** Changes whenever the card should take the keyboard focus again (a new
@@ -78,6 +81,7 @@ export const initialContentState: ContentState = {
   summaryOpen: false,
   session: null,
   quizData: null,
+  courseNotEnabled: false,
   dark: false,
   focusKey: 0,
 };

@@ -8,9 +8,11 @@ import { backendBaseUrl } from "@/hey-api";
 import {
   ApiClient,
   type AnalyticsOut,
+  type CourseOverview,
   type LectureSummary,
   type QuestionWithStats,
 } from "@/lib/api-client";
+import type { FlaggedQuestion } from "@/lib/needs-attention";
 
 /** Reads should feel instant; give up quickly so the page can show an error. */
 export const READ_TIMEOUT_MS = 15_000;
@@ -95,39 +97,74 @@ function readOptions() {
   return { signal: AbortSignal.timeout(READ_TIMEOUT_MS) };
 }
 
-export async function getLectures(): Promise<Result<LectureSummary[]>> {
+/**
+ * All lectures, deduplicated per request: the sidebar, the breadcrumb and the
+ * page share one call.
+ */
+export const getLectures = cache(async function getLectures(): Promise<
+  Result<LectureSummary[]>
+> {
   // Lecture data changes all the time: render at request time, never at build.
   await connection();
   return settle<LectureSummary[]>(api.lectures.listLectures(readOptions()));
-}
+});
 
 /**
- * Analytics of several lectures at once, for the overview. Lectures whose
- * analytics fail to load are left out, so one broken lecture does not hide
- * the others.
+ * Every known course with its quiz switch, including courses without lectures
+ * (a course appears once anyone tries to import one of its recordings).
+ * Enabled courses come first, then by name.
  */
-export async function getAnalyticsByLecture(
-  tumStreamIds: readonly number[],
-): Promise<Map<number, AnalyticsOut>> {
+export const getCourses = cache(async function getCourses(): Promise<
+  Result<CourseOverview[]>
+> {
   await connection();
-  const results = await Promise.all(
-    tumStreamIds.map((tumStreamId) =>
-      settle<AnalyticsOut>(
-        api.analytics.getLectureAnalytics(
-          { tum_stream_id: tumStreamId },
-          readOptions(),
+  return settle<CourseOverview[]>(api.courses.listCourses(readOptions()));
+});
+
+/**
+ * Every question that needs attention, over all lectures that have answers.
+ * Deduplicated per request: the sidebar's count and the page share one fetch.
+ * Lectures whose analytics fail to load are left out, so one broken lecture
+ * does not hide the others.
+ */
+export const getNeedsAttention = cache(
+  async function getNeedsAttention(): Promise<Result<FlaggedQuestion[]>> {
+    const lectures = await getLectures();
+    if (!lectures.ok) {
+      return lectures;
+    }
+    const answered = lectures.data.filter(
+      (lecture) => lecture.total_attempts > 0,
+    );
+    const analytics = await Promise.all(
+      answered.map((lecture) =>
+        settle<AnalyticsOut>(
+          api.analytics.getLectureAnalytics(
+            { tum_stream_id: lecture.tum_stream_id },
+            readOptions(),
+          ),
         ),
       ),
-    ),
-  );
-  const byLecture = new Map<number, AnalyticsOut>();
-  results.forEach((result, index) => {
-    if (result.ok) {
-      byLecture.set(tumStreamIds[index]!, result.data);
-    }
-  });
-  return byLecture;
-}
+    );
+    const flagged = answered.flatMap((lecture, index) => {
+      const result = analytics[index]!;
+      if (!result.ok) {
+        return [];
+      }
+      const byId = new Map(
+        result.data.questions.map((question) => [
+          question.question_id,
+          question,
+        ]),
+      );
+      return result.data.needs_attention.flatMap((item) => {
+        const question = byId.get(item.question_id);
+        return question ? [{ lecture, question }] : [];
+      });
+    });
+    return { ok: true, data: flagged };
+  },
+);
 
 export type LectureDashboard = {
   lecture: LectureSummary;
@@ -145,7 +182,7 @@ export const getLectureDashboard = cache(async function getLectureDashboard(
 ): Promise<Result<LectureDashboard | null>> {
   await connection();
   const [lectures, questions, analytics] = await Promise.all([
-    settle<LectureSummary[]>(api.lectures.listLectures(readOptions())),
+    getLectures(),
     settle<QuestionWithStats[]>(
       api.questions.listLectureQuestions(
         { tum_stream_id: tumStreamId },

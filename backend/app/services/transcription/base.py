@@ -9,7 +9,7 @@ from app.models import Language
 
 class TranscriptionError(RuntimeError):
     """Transcription failed. The message is stored as the lecture's
-    ``error_message``, so it must be user-facing and free of secrets."""
+    `error_message`, so it must be user-facing and free of secrets."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,16 +43,16 @@ class Transcriber(ABC):
         language: Language | None,
         tum_stream_id: int,
     ) -> TranscriptResult:
-        """Transcribe ``audio_path``, which starts at ``chunk_start_sec`` in the
+        """Transcribe `audio_path`, which starts at `chunk_start_sec` in the
         recording.
 
-        - ``language``: ``None`` for the first chunk, to detect German vs
+        - `language`: `None` for the first chunk, to detect German vs
           English (anything else counts as English); later chunks pass the
           detected language, which the result then repeats.
-        - ``tum_stream_id``: only for naming external jobs, such as Amazon
-          Transcribe's ``team01-transcribe-<tum_stream_id>-<uuid10>``.
+        - `tum_stream_id`: only for naming external jobs, such as Amazon
+          Transcribe's `team01-transcribe-<tum_stream_id>-<uuid10>`.
 
         Segments are sorted, sentence-aligned where the engine allows it,
-        stripped of empty text, and shifted by ``chunk_start_sec`` into
-        recording time. Raises ``TranscriptionError``.
+        stripped of empty text, and shifted by `chunk_start_sec` into
+        recording time. Raises `TranscriptionError`.
         """
