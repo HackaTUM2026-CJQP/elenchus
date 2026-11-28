@@ -109,14 +109,15 @@ Question rules:
   about slides, the lecturer or the order of the talk.
 - Each question must be answerable from what the lecturer says in the given
   transcript (the slides only support it), with exactly one clearly correct
-  option.
-- Exactly 4 options, without letter prefixes. Distractors are plausible
-  misconceptions or closely related ideas from the lecture, in the same style
-  and of similar length as the correct option. Never "all/none of the above"
-  or "both A and B".
-- explanation: 1-2 sentences on why the correct option is right (and, if it
-  helps, why the most tempting distractor is wrong). Refer to options by their
-  content, never by letter or position: the options are shuffled later.
+  answer.
+- correct_answer: that answer. distractors: exactly 3 wrong answers that are
+  plausible misconceptions or closely related ideas from the lecture, in the
+  same style and of similar length as the correct answer. No letter
+  prefixes; never "all/none of the above" or "both A and B".
+- explanation: 1-2 sentences on why the correct answer is right (and, if it
+  helps, why the most tempting distractor is wrong). Refer to answers by
+  their content, never by letter or position: they are shown in random
+  order.
 - topic_tag: the concept in 1-4 words.
 - importance_score: 1-10 (10 = core concept the rest of the course builds on,
   1 = minor detail)."""
@@ -264,9 +265,7 @@ def rephrase_system(language: Language) -> str:
     )
 
 
-def rephrase_prompt(
-    question: QuestionToRephrase, context: LectureContext, target_index: int
-) -> str:
+def rephrase_prompt(question: QuestionToRephrase, context: LectureContext) -> str:
     language = language_name(context.lecture.language)
     correct = question.options[question.correct_option_index]
     previous = "\n".join(f"- {text}" for text in question.previous_rephrasings[:20])
@@ -298,14 +297,12 @@ same concept and has the same correct answer in substance:
 - Fresh wording: approach it from a different angle (for example ask for the
   reason, a consequence, an application to a small scenario, or the reverse
   direction), not just synonyms.
-- Fresh distractors: do not reuse the original's wrong options; make them
-  plausible misconceptions from the same topic.
-- The correct answer may be reworded. Put it at index {target_index} \
-(option {OPTION_LETTERS[target_index]}).
-- Exactly 4 distinct options without letter prefixes; never "all/none of the
-  above".
-- explanation: 1-2 sentences on why the correct option is right, referring
-  to options by their content, never by letter or position."""
+- correct_answer: the same answer, reworded if that helps.
+- distractors: exactly 3 fresh wrong answers, not the original's; plausible
+  misconceptions from the same topic. No letter prefixes; never "all/none of
+  the above".
+- explanation: 1-2 sentences on why the correct answer is right, referring
+  to answers by their content, never by letter or position."""
 
 
 # Weak-spot practice

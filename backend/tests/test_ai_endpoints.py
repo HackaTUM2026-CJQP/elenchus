@@ -53,6 +53,8 @@ class TestRephrase:
         assert rephrased["question_text"] != original["question_text"]
         correct_text = original["options_json"][original["correct_option_index"]]
         assert rephrased["options"][rephrased["correct_option_index"]] == correct_text
+        # The answer moves, so its position can't be remembered.
+        assert rephrased["correct_option_index"] != original["correct_option_index"]
         assert len(set(rephrased["options"])) == 4
         assert len(ai.rephrase_calls) == 1
         question, context = ai.rephrase_calls[0]

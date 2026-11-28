@@ -5,15 +5,21 @@ Inputs are plain frozen dataclasses. Outputs are Pydantic models: their JSON
 schema is the shape a provider asks the model for (structured output), and
 they validate the answer (`ChunkPlan.model_validate(data)`): they strip
 whitespace, clamp scores into range, swap reversed time windows, ignore
-unknown keys and reject what can't be repaired (not exactly four distinct
-options, an answer index outside 0..3). All times are seconds into the
-recording.
+unknown keys and reject what can't be repaired (not three distractors, an
+answer repeated). All times are seconds into the recording.
+
+A question names its correct answer and its distractors; it has no option
+order. `arrange_options` decides where the correct answer goes when a
+question is stored or returned, so no provider can mark the wrong option as
+correct (a model writing an index used to point it at a distractor now and
+then).
 """
 
+import random
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, Self
+from typing import Any, Literal, NamedTuple, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -158,21 +164,33 @@ class BreakSlotDraft(_Draft):
 
 class _QuestionFields(_Draft):
     question_text: str = Field(min_length=1, max_length=2000)
-    options: list[str] = Field(min_length=OPTION_COUNT, max_length=OPTION_COUNT)
-    """Exactly four distinct, non-empty answer options."""
-    correct_option_index: int = Field(ge=0, le=OPTION_COUNT - 1)
+    correct_answer: str = Field(min_length=1, max_length=500)
+    distractors: list[str] = Field(
+        min_length=OPTION_COUNT - 1, max_length=OPTION_COUNT - 1
+    )
+    """Three plausible wrong answers, distinct from each other and from the
+    correct answer."""
     explanation: str = Field(default="", max_length=3000)
-    """One or two sentences on why the correct option is right."""
+    """One or two sentences on why the correct answer is right."""
 
-    @field_validator("options")
+    @field_validator("distractors")
     @classmethod
-    def _four_distinct_options(cls, options: list[str]) -> list[str]:
-        cleaned = [option.strip() for option in options]
-        if any(not option or len(option) > 500 for option in cleaned):
-            raise ValueError("every option needs 1 to 500 characters")
-        if len({option.casefold() for option in cleaned}) != len(cleaned):
-            raise ValueError("the options must be distinct")
+    def _distractor_lengths(cls, distractors: list[str]) -> list[str]:
+        cleaned = [distractor.strip() for distractor in distractors]
+        if any(not distractor or len(distractor) > 500 for distractor in cleaned):
+            raise ValueError("every distractor needs 1 to 500 characters")
         return cleaned
+
+    @model_validator(mode="after")
+    def _distinct_answers(self) -> Self:
+        if len({answer.casefold() for answer in self.answers}) != OPTION_COUNT:
+            raise ValueError("the correct answer and the distractors must differ")
+        return self
+
+    @property
+    def answers(self) -> list[str]:
+        """The correct answer first, then the distractors."""
+        return [self.correct_answer, *self.distractors]
 
 
 class RephrasedQuestion(_QuestionFields):
@@ -234,6 +252,35 @@ class QuestionList(_Draft):
     """Weak-spot practice questions."""
 
     questions: list[QuestionDraft] = Field(default_factory=list)
+
+
+class ArrangedOptions(NamedTuple):
+    options: list[str]
+    correct_option_index: int
+
+
+def arrange_options(
+    questions: Sequence[_QuestionFields],
+    *,
+    avoid_index: int | None = None,
+    rng: random.Random | None = None,
+) -> list[ArrangedOptions]:
+    """Each question's four options and where its correct answer is. Across
+    the batch the correct answers spread evenly over A-D (models favour one
+    position, which students learn to exploit), and never land on
+    `avoid_index` (a rephrasing moves the answer away from the original's
+    position). The distractors come in random order."""
+    rng = rng or random.SystemRandom()
+    allowed = [index for index in range(OPTION_COUNT) if index != avoid_index]
+    positions: list[int] = []
+    while len(positions) < len(questions):
+        positions += rng.sample(allowed, len(allowed))
+    arranged = []
+    for question, position in zip(questions, positions, strict=False):
+        options = rng.sample(question.distractors, len(question.distractors))
+        options.insert(position, question.correct_answer)
+        arranged.append(ArrangedOptions(options, position))
+    return arranged
 
 
 class FrameNoteDraft(_Draft):

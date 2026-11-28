@@ -59,13 +59,12 @@ SEGMENTS = [
 def _question(**overrides: Any) -> dict[str, Any]:
     question = {
         "question_text": "Why does a* match the empty string but a+ not?",
-        "options": [
-            "It allows zero repetitions",
+        "correct_answer": "It allows zero repetitions",
+        "distractors": [
             "It escapes the letter",
             "It anchors the match",
             "It matches any character",
         ],
-        "correct_option_index": 0,
         "explanation": "The star allows zero repetitions, the plus at least one.",
         "covered_start_sec": 1600.0,
         "covered_end_sec": 1712.0,
@@ -287,13 +286,8 @@ def test_nova_fallback_payload_gets_a_temperature():
             _question(
                 question_text="What does the plus quantifier require?",
                 answer_timestamp_sec=1700.0,
-                correct_option_index=1,
-                options=[
-                    "Squared differences",
-                    "Absolute differences",
-                    "Labels",
-                    "Weights",
-                ],
+                correct_answer="At least one repetition",
+                distractors=["Zero or more", "Exactly zero", "Any character"],
             ),
         ],
     }
@@ -366,12 +360,17 @@ def test_schema_states_limits_in_words():
     plan = output_schema(ChunkPlan, strict=True)
     question = plan["properties"]["questions"]["items"]
     fields = question["properties"]
-    assert fields["options"] == {
+    # A question names its answers; it has no option order or index.
+    assert "options" not in fields and "correct_option_index" not in fields
+    assert fields["correct_answer"] == {
+        "type": "string",
+        "description": "1 to 500 characters",
+    }
+    assert fields["distractors"] == {
         "items": {"type": "string"},
         "type": "array",
-        "description": "exactly 4 items",
+        "description": "exactly 3 items",
     }
-    assert fields["correct_option_index"]["description"] == "0 to 3"
     assert fields["topic_tag"]["description"] == "1 to 120 characters"
     slot = output_schema(ChunkPlan, strict=False)["properties"]["break_slots"]["items"]
     # `str | None` becomes a plain string.
@@ -413,18 +412,17 @@ def test_plan_drops_invalid_items_when_enough_valid_ones_remain():
         ],
         "questions": [
             _question(),
-            _question(question_text="Three options?", options=["a", "b", "c"]),
-            _question(question_text="Duplicate options?", options=["a", "a", "b", "c"]),
-            _question(question_text="Index out of range?", correct_option_index=4),
+            _question(question_text="Two distractors?", distractors=["a", "b"]),
+            _question(question_text="Same distractor?", distractors=["a", "A", "b"]),
+            _question(
+                question_text="Answer as a distractor?",
+                distractors=["it allows zero repetitions", "a", "b"],
+            ),
             _question(question_text="Outside the chunk?", answer_timestamp_sec=5000.0),
             _question(
                 question_text="What does the plus quantifier mean?",
-                options=[
-                    "A) Absolute error",
-                    "B) Squared error",
-                    "C) Cosine",
-                    "D) Rank",
-                ],
+                correct_answer="A) At least one",
+                distractors=["B) Zero or more", "C) Exactly zero", "D) Any"],
                 answer_timestamp_sec=1836.0,  # within tolerance: clamped to the end
                 importance_score=42,
             ),
@@ -442,13 +440,8 @@ def test_plan_drops_invalid_items_when_enough_valid_ones_remain():
         "What does the plus quantifier mean?",
     ]
     second = plan.questions[1]
-    assert second.options[second.correct_option_index] == "Absolute error"
-    assert sorted(second.options) == [
-        "Absolute error",
-        "Cosine",
-        "Rank",
-        "Squared error",
-    ]
+    assert second.correct_answer == "At least one"
+    assert second.distractors == ["Zero or more", "Exactly zero", "Any"]
     assert second.answer_timestamp_sec == 1835.0
     assert second.importance_score == 10
 
@@ -516,16 +509,16 @@ def test_nova_repair_after_a_text_answer_instead_of_a_tool_call():
 
 
 def test_plan_repair_feeds_back_validation_problems_and_keeps_best_answer():
-    first = {"questions": [_question(), _question(question_text="Bad", options=["x"])]}
-    second = {
-        "questions": [_question(question_text="Only bad", correct_option_index=9)]
+    first = {
+        "questions": [_question(), _question(question_text="Bad", distractors=["x"])]
     }
+    second = {"questions": [_question(question_text="Only bad", correct_answer="")]}
     client = FakeClient(_answer(first), _answer(second))
 
     plan = _provider(client).plan_chunk(_chunk(min_questions=2))
 
     feedback = _feedback(client.calls[1])
-    assert "questions[1]: options" in feedback
+    assert "questions[1]: distractors" in feedback
     assert "only 1 valid question(s)" in feedback
     # Neither answer reached the minimum; the first had one usable question.
     assert [q.question_text for q in plan.questions] == [_question()["question_text"]]
@@ -696,7 +689,7 @@ def test_one_failed_slide_batch_is_skipped():
 # rephrase, weak spots, explain
 
 
-def test_rephrase_moves_the_correct_answer_away_from_its_old_position():
+def test_rephrase_returns_the_answer_and_fresh_distractors():
     original = QuestionToRephrase(
         question_id=uuid4(),
         question_text="Why does a* match an empty string?",
@@ -713,17 +706,16 @@ def test_rephrase_moves_the_correct_answer_away_from_its_old_position():
     )
     answer = {
         "question_text": "Which quantifier also matches zero repetitions?",
-        "options": ["The star", "The plus", "The dot", "The caret"],
-        "correct_option_index": 0,  # the model ignored the requested position
+        "correct_answer": "The star",
+        "distractors": ["The plus", "The dot", "The caret"],
         "explanation": "Only the star allows zero repetitions.",
     }
     client = FakeClient(_answer(answer))
 
     rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
 
-    assert rephrased.correct_option_index != original.correct_option_index
-    assert rephrased.options[rephrased.correct_option_index] == "The star"
-    assert sorted(rephrased.options) == sorted(answer["options"])
+    # Where the answer goes is decided when it is stored (`arrange_options`).
+    assert rephrased.answers == ["The star", "The plus", "The dot", "The caret"]
     prompt = client.calls[0]["messages"][0]["content"][0]["text"]
     assert "Why does a* match an empty string?" in prompt
     assert "Correct: A) Squares errors" in prompt
@@ -742,19 +734,21 @@ def test_rephrase_repeating_the_original_triggers_a_repair():
     )
     same = {
         "question_text": "What is the plus?",
-        "options": ["a", "b", "c", "d"],
-        "correct_option_index": 0,
+        "correct_answer": "Square",
+        "distractors": ["Abs", "Cube", "Exp"],  # two reused from the original
     }
     fresh = {
         "question_text": "Which pattern matches one or more a?",
-        "options": ["a+", "a*", "a?", "[^a]"],
-        "correct_option_index": 0,
+        "correct_answer": "a+",
+        "distractors": ["a*", "a?", "[^a]"],
         "explanation": "The plus needs at least one a.",
     }
     client = FakeClient(_answer(same), _answer(fresh))
     rephrased = _provider(client).rephrase_question(original, _lecture_context(), "en")
     assert rephrased.question_text == fresh["question_text"]
-    assert "repeats the original" in _feedback(client.calls[1])
+    feedback = _feedback(client.calls[1])
+    assert "repeats the original" in feedback
+    assert "distractors are reused from the original" in feedback
 
 
 def test_weak_spot_questions_respect_count_window_and_seen_questions():
@@ -873,26 +867,3 @@ def test_oversized_frames_are_shrunk_or_left_out(monkeypatch: pytest.MonkeyPatch
     assert reply == "Explained without the frame."
     first = client.calls[0]["messages"][0]["content"]
     assert not any("image" in block for block in first)
-
-
-def test_correct_answers_are_spread_over_all_positions():
-    # Models tend to put every correct answer first.
-    answer = {
-        "questions": [
-            _question(
-                question_text=f"Question {index}?", answer_timestamp_sec=1600.0 + index
-            )
-            for index in range(8)
-        ]
-    }
-    plan = _provider(FakeClient(_answer(answer))).plan_chunk(
-        _chunk(min_questions=6, max_questions=8)
-    )
-    positions = [q.correct_option_index for q in plan.questions]
-    assert sorted(positions) == [0, 0, 1, 1, 2, 2, 3, 3]
-    for question in plan.questions:
-        assert (
-            question.options[question.correct_option_index]
-            == "It allows zero repetitions"
-        )
-        assert sorted(question.options) == sorted(_question()["options"])

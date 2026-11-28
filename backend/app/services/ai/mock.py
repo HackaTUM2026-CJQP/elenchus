@@ -6,8 +6,8 @@ works on mock lectures, seeded demo data and real transcripts alike:
 - Questions come in two styles: "what is X?" with the lecture's own
   definitions of other terms as distractors, and fill-in-the-blank on a key
   sentence with other key terms of the lecture as distractors.
-- Rephrasing rewords the stem, swaps in fresh distractors from the context and
-  reshuffles the options so the correct answer moves.
+- Rephrasing rewords the stem and swaps in fresh distractors from the
+  context (the answer's new position is decided when it is stored).
 - Explanations summarize the most substantial sentences of the window;
   follow-ups quote the sentences that best match the question.
 """
@@ -297,15 +297,10 @@ class MockAIProvider(AIProvider):
         for slot, replacement in zip(rng.sample(range(len(distractors)), 2), fresh):
             distractors[slot] = replacement
 
-        options = [correct, *distractors]
-        for _ in range(6):
-            rng.shuffle(options)
-            if options.index(correct) != question.correct_option_index:
-                break
         return RephrasedQuestion(
             question_text=new_text,
-            options=options,
-            correct_option_index=options.index(correct),
+            correct_answer=correct,
+            distractors=distractors,
             explanation=_reword_explanation(question, context, language, variant),
         )
 
@@ -510,9 +505,7 @@ class _QuestionGenerator:
         if len(others) < OPTION_COUNT - 1:
             return None
         rng = self._rng("definition", definition.term, index)
-        options, correct_index = _shuffled(
-            correct, rng.sample(sorted(others.values()), OPTION_COUNT - 1), rng
-        )
+        distractors = rng.sample(sorted(others.values()), OPTION_COUNT - 1)
         self.used.add(definition.term.casefold())
         self.asked.add(definition.term.casefold())
         subject = self._subject(definition)
@@ -527,8 +520,8 @@ class _QuestionGenerator:
             explanation = f"At {timestamp} the lecture defines it: “{sentence.text}”"
         return QuestionDraft(
             question_text=text,
-            options=options,
-            correct_option_index=correct_index,
+            correct_answer=correct,
+            distractors=distractors,
             explanation=explanation,
             covered_start_sec=start_sec,
             covered_end_sec=end_sec,
@@ -569,7 +562,6 @@ class _QuestionGenerator:
         distractors = self._distractor_terms(term, rng)
         if cloze is None or len(distractors) < OPTION_COUNT - 1:
             return None
-        options, correct_index = _shuffled(term.text, distractors, rng)
         self.used.add(term.key)
         self.asked.add(term.key)
         timestamp = format_timestamp(sentence.start_sec)
@@ -584,8 +576,8 @@ class _QuestionGenerator:
         topic = self._topic_at(sentence)
         return QuestionDraft(
             question_text=text,
-            options=options,
-            correct_option_index=correct_index,
+            correct_answer=term.text,
+            distractors=distractors,
             explanation=explanation,
             covered_start_sec=start_sec,
             covered_end_sec=end_sec,
@@ -683,14 +675,6 @@ def _sentences(segments: Sequence[TranscriptSegment]) -> list[_Sentence]:
             )
             cursor += duration
     return sentences
-
-
-def _shuffled(
-    correct: str, distractors: Sequence[str], rng: random.Random
-) -> tuple[list[str], int]:
-    options = [correct, *distractors]
-    rng.shuffle(options)
-    return options, options.index(correct)
 
 
 def _gap_term(term: Term, language: Language) -> bool:

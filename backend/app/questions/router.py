@@ -31,7 +31,7 @@ from app.questions.schemas import (
 )
 from app.schemas.common import GeneratedQuestion, QuestionOut, QuestionWithStats
 from app.services import providers
-from app.services.ai.base import AIProviderError, QuestionToRephrase
+from app.services.ai.base import AIProviderError, QuestionToRephrase, arrange_options
 from app.services.context import Window, build_context, load_lecture, processed_end
 from app.services.errors import (
     BadRequestError,
@@ -280,6 +280,10 @@ def rephrase_question(
             )
         except AIProviderError as error:
             raise UpstreamError(f"Could not rephrase the question: {error}") from error
+        # The answer moves to another position than the original's.
+        options, correct_option_index = arrange_options(
+            [rephrased], avoid_index=original.correct_option_index
+        )[0]
 
         with pool.connection() as conn:
             row = conn.execute(
@@ -295,8 +299,8 @@ def rephrase_question(
                 (
                     question_id,
                     rephrased.question_text,
-                    Jsonb(rephrased.options),
-                    rephrased.correct_option_index,
+                    Jsonb(options),
+                    correct_option_index,
                     rephrased.explanation,
                     question_id,
                 ),
@@ -382,20 +386,21 @@ def generate_weak_spot_questions(
         ) from error
     if not drafts:
         raise UpstreamError("No practice questions could be generated for these parts.")
+    drafts = drafts[: request.count]
     return WeakSpotQuestionsOut(
         questions=[
             GeneratedQuestion(
                 id=uuid4(),
                 question_text=draft.question_text,
-                options=draft.options,
-                correct_option_index=draft.correct_option_index,
+                options=arranged.options,
+                correct_option_index=arranged.correct_option_index,
                 explanation=draft.explanation,
                 answer_timestamp_sec=draft.answer_timestamp_sec,
                 covered_start_sec=draft.covered_start_sec,
                 covered_end_sec=draft.covered_end_sec,
                 topic_tag=draft.topic_tag,
             )
-            for draft in drafts[: request.count]
+            for draft, arranged in zip(drafts, arrange_options(drafts), strict=True)
         ]
     )
 
