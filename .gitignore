@@ -1,6 +1,12 @@
-# Environment Variables (can opt-in for committing if needed)
+# Environment variables: never commit secrets (only .env.example files are tracked)
+.env
+.env.*
 *.env*
+backend/.env
+frontend/.env*
+extension/.env*
 !.env.example
+!**/.env.example
 
 # IDE Settings
 .vscode/
