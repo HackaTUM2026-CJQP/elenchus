@@ -275,6 +275,24 @@ export function markSummaryShown(tumStreamId: number): Promise<LectureSession> {
   });
 }
 
+/**
+ * Starts the lecture's quizzes over: forgets the quiz blocks, the answers,
+ * the retries, the rephrased variants (so "Retry mistakes" words a mistake
+ * freshly again) and that the summary opened, so every quiz pauses the video
+ * again and the summary opens again at the end. Keeps only the question
+ * feedback: the lecturer still has those votes, which are taken back one by
+ * one. The lecturer's anonymous stats keep only an install's first answer,
+ * so answering again doesn't count twice.
+ */
+export function resetQuizProgress(
+  tumStreamId: number,
+): Promise<LectureSession> {
+  return updateLectureSession(tumStreamId, (session) => ({
+    ...emptyLectureSession(tumStreamId),
+    feedback: session.feedback,
+  }));
+}
+
 /** Forgets all progress on a lecture. */
 export async function clearLectureSession(tumStreamId: number): Promise<void> {
   await storage.removeItem(sessionKey(tumStreamId));

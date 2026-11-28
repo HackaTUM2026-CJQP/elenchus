@@ -3,8 +3,9 @@
  * per quiz block, then "Review answers", "Retry mistakes", "Practice weak
  * areas" and the exports, each answered in the same card. It opens at the
  * end of the recording and from the popup's "Open Lecture Summary"
- * (`LectureController.openSummary`). UI labels are English; the questions
- * and explanations keep the lecture's language.
+ * (`LectureController.openSummary`); "Start quizzes over" at the bottom
+ * forgets the progress, so the quizzes pause the video again. UI labels are
+ * English; the questions and explanations keep the lecture's language.
  */
 import {
   useEffect,
@@ -24,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 
+import { StartOverPanel } from "@/components/start-over-panel";
 import { Button } from "@/components/ui/button";
 
 import type { QuizDataOut } from "@/lib/api-client";
@@ -56,6 +58,8 @@ export function LectureSummary({
   lecture,
   session: storedSession,
   quizData,
+  canStartOver,
+  quizzesEnabled,
   focusKey,
   actions,
 }: {
@@ -63,10 +67,18 @@ export function LectureSummary({
   session: LectureSession | null;
   /** The lecture's questions; null until the backend answered. */
   quizData: QuizDataOut | null;
+  /** False when no quiz could come back (the course has no lecturer
+   * consent): starting over would only delete the answers. */
+  canStartOver: boolean;
+  /** Quizzes are on for this lecture, so they pause the video again after
+   * starting over. */
+  quizzesEnabled: boolean;
   focusKey: number;
   actions: ContentActions;
 }) {
   const [view, setView] = useState<View>("overview");
+  /** The student just started the quizzes over from this summary. */
+  const [startedOver, setStartedOver] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -103,6 +115,22 @@ export function LectureSummary({
 
   function backToOverview() {
     setView("overview");
+  }
+
+  async function startOver() {
+    // Set first, so the empty overview never shows "No quiz answered yet"
+    // between the reset and this line.
+    setStartedOver(true);
+    try {
+      await actions.resetProgress();
+    } catch (error) {
+      console.error("Could not start the quizzes over:", error);
+      setStartedOver(false);
+      throw new Error("Your answers could not be deleted. Try again.", {
+        cause: error,
+      });
+    }
+    headingRef.current?.focus({ preventScroll: true });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -199,7 +227,44 @@ export function LectureSummary({
           />
         ) : null}
 
-        {view === "overview" && score.asked === 0 ? (
+        {view === "overview" && score.asked === 0 && startedOver ? (
+          quizzesEnabled ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                The quizzes start over. Each one pauses the video again when you
+                watch past it.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => actions.closeSummary()}
+                >
+                  Close
+                </Button>
+                <Button size="lg" onClick={() => actions.watchFromStart()}>
+                  <Play aria-hidden="true" />
+                  Watch from the start
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">
+                Your answers on this lecture are deleted. Quizzes are off for
+                this lecture: turn them on in the extension&apos;s popup to be
+                asked again.
+              </p>
+              <div className="flex justify-end">
+                <Button size="lg" onClick={() => actions.closeSummary()}>
+                  Close
+                </Button>
+              </div>
+            </>
+          )
+        ) : null}
+
+        {view === "overview" && score.asked === 0 && !startedOver ? (
           <>
             <p className="text-sm text-muted-foreground">
               No quiz answered on this lecture yet. Quizzes appear at natural
@@ -368,6 +433,7 @@ export function LectureSummary({
                 ) : null}
               </>
             )}
+            {canStartOver ? <StartOverPanel onConfirm={startOver} /> : null}
           </>
         ) : null}
       </div>

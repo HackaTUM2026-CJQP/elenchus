@@ -11,12 +11,14 @@ import { question, slot } from "@/lib/quiz/test-fixtures";
 import {
   finishQuizBlock,
   getLectureSession,
+  resetQuizProgress,
   startQuizBlock,
+  storeRephrase,
 } from "@/lib/session-store";
 import { setLectureQuizzesEnabled, updateSettings } from "@/lib/settings";
 
 import { LectureController } from "./lecture-controller";
-import type { PlayerTracker } from "./player";
+import type { MediaEventName, PlayerListener, PlayerTracker } from "./player";
 import {
   createStore,
   initialContentState,
@@ -280,7 +282,6 @@ describe("LectureController and the progress bar markers", () => {
     controller.dispose();
     vi.useRealTimers();
   });
-
   async function startWithQuiz() {
     answer({
       ingest: [{ ok: true, data: {} }],
@@ -343,5 +344,197 @@ describe("LectureController and the progress bar markers", () => {
     controller.dispose();
 
     expect(store.get().quizMarkers).toEqual([]);
+  });
+});
+
+describe("LectureController and starting the quizzes over", () => {
+  let store: Store<ContentState>;
+  let controller: LectureController;
+  let onMediaEvent: (name: MediaEventName, video: HTMLVideoElement) => void;
+  let video: HTMLVideoElement & { play: ReturnType<typeof vi.fn> };
+  let player: PlayerTracker & {
+    seek: ReturnType<typeof vi.fn>;
+    play: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    fakeBrowser.reset();
+    send.mockReset();
+    await updateSettings({ shareAnonymousStats: true });
+    answer({
+      ingest: [{ ok: true, data: {} }],
+      getQuizData: [{ ok: true, data: quizData() }],
+      submitAttempt: [{ ok: true, data: {} }],
+      submitFeedback: [{ ok: true, data: {} }],
+    });
+    store = createStore<ContentState>({ ...initialContentState });
+    video = {
+      currentTime: 0,
+      duration: 3600,
+      paused: true,
+      ended: false,
+      playbackRate: 1,
+      play: vi.fn(() => Promise.resolve()),
+    } as unknown as typeof video;
+    player = {
+      player: { video, container: { focus: () => {} } },
+      subscribe: (listener: PlayerListener) => {
+        onMediaEvent = listener.onMediaEvent ?? (() => {});
+        return () => {};
+      },
+      pauseAll: vi.fn(() => []),
+      play: vi.fn(),
+      seek: vi.fn(),
+      allVideos: () => [video],
+    } as unknown as typeof player;
+    controller = new LectureController(REF, store, player);
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  afterEach(() => {
+    controller.dispose();
+    vi.useRealTimers();
+  });
+  /** Seeks to a few seconds before the quiz at 20:00 and watches past it. */
+  function watchAcrossQuiz() {
+    onMediaEvent("seeking", video);
+    for (const second of [1197, 1198.5, 1200, 1201.5]) {
+      video.currentTime = second;
+      onMediaEvent("timeupdate", video);
+    }
+  }
+
+  async function finishQuiz() {
+    watchAcrossQuiz();
+    expect(store.get().quiz?.blockId).toBeDefined();
+    controller.answer(0);
+    controller.next();
+    controller.continueWatching();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it("pauses again at a finished quiz once the quizzes start over", async () => {
+    await finishQuiz();
+    expect(store.get().quiz).toBeNull();
+    expect((await getLectureSession(REF.tumStreamId)).blocks).toHaveLength(1);
+
+    watchAcrossQuiz();
+    expect(store.get().quiz).toBeNull();
+    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: false }]);
+
+    await controller.resetProgress();
+
+    const session = await getLectureSession(REF.tumStreamId);
+    expect(session.blocks).toEqual([]);
+    expect(session.answers).toEqual({});
+    expect(session.summaryShownAt).toBeNull();
+    expect(controller.snapshot().score.asked).toBe(0);
+    expect(store.get().quizMarkers).toEqual([{ atSec: 1200, upcoming: true }]);
+    watchAcrossQuiz();
+    expect(store.get().quiz?.questions.map((q) => q.id)).toEqual(["q1"]);
+  });
+
+  it("keeps only the question feedback when the quizzes start over", async () => {
+    await finishQuiz();
+    controller.submitFeedback("q1", { vote: "up" });
+    await storeRephrase(REF.tumStreamId, {
+      id: "r1",
+      question_id: "q1",
+      question_text: "Reworded?",
+      options: ["A", "B", "C", "D"],
+      correct_option_index: 1,
+      explanation: "Because.",
+      created_at: "2026-11-28T00:00:00Z",
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    await controller.resetProgress();
+
+    const session = await getLectureSession(REF.tumStreamId);
+    expect(session.answers).toEqual({});
+    expect(session.rephrases).toEqual({});
+    expect(session.feedback.q1?.vote).toBe("up");
+  });
+
+  it("pauses again at a finished quiz when another page starts over", async () => {
+    await finishQuiz();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The same lecture in another tab: its own write, seen through storage.
+    await resetQuizProgress(REF.tumStreamId);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.get().session?.blocks).toEqual([]);
+    watchAcrossQuiz();
+    expect(store.get().quiz).not.toBeNull();
+  });
+
+  it("closes the open quiz when another page starts over", async () => {
+    watchAcrossQuiz();
+    expect(store.get().quiz).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+
+    await resetQuizProgress(REF.tumStreamId);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.get().quiz).toBeNull();
+    watchAcrossQuiz();
+    expect(store.get().quiz).not.toBeNull();
+  });
+
+  it("stops saving a skipped quiz once the quizzes start over", async () => {
+    answer({
+      ingest: [{ ok: true, data: {} }],
+      getQuizData: [
+        {
+          ok: true,
+          data: quizData({
+            questions: [
+              question("q1", 1100),
+              question("q2", 1110),
+              question("q3", 1120),
+            ],
+          }),
+        },
+      ],
+      submitAttempt: [{ ok: true, data: {} }],
+    });
+    controller.dispose();
+    controller = new LectureController(REF, store, player);
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    watchAcrossQuiz();
+    expect(store.get().quiz?.questions).toHaveLength(3);
+
+    controller.skip();
+    await controller.resetProgress();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const session = await getLectureSession(REF.tumStreamId);
+    expect(session.answers).toEqual({});
+    expect(session.blocks).toEqual([]);
+  });
+
+  it("closes a quiz that is open while the quizzes start over", async () => {
+    watchAcrossQuiz();
+    expect(store.get().quiz).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+
+    await controller.resetProgress();
+
+    expect(store.get().quiz).toBeNull();
+    expect(player.play).not.toHaveBeenCalled();
+  });
+
+  it("plays from the beginning with the summary closed", () => {
+    expect(controller.openSummary()).toBe(true);
+
+    controller.watchFromStart();
+
+    expect(store.get().summaryOpen).toBe(false);
+    expect(player.seek).toHaveBeenCalledWith(0);
+    expect(video.play).toHaveBeenCalled();
   });
 });

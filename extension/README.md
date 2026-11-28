@@ -52,10 +52,10 @@ the build also derives the manifest's `host_permissions` from it.
 | `background/backend-client.ts` | Generated SDK instance, timeouts and readable errors; background only |
 | `background/router.ts` | Validates messages, whitelists request fields, calls the backend through the SDK |
 | `messaging.ts` | Content script/popup → background protocol, `{ ok, data } \| { ok: false, error, status }` envelope, `sendBackgroundMessage` |
-| `tab-messaging.ts` | Popup → content script protocol (`getLectureStatus`, `openLectureSummary`), `sendTabMessage`, `listenForTabMessages` |
+| `tab-messaging.ts` | Popup → content script protocol (`getLectureStatus`, `openLectureSummary`, `resetQuizProgress`), `sendTabMessage`, `listenForTabMessages` |
 | `lecture-status.ts` | `LectureStatusSnapshot` the content script reports to the popup |
 | `settings.ts` | Settings in `storage.local` with defaults, per-lecture overrides and change events |
-| `session-store.ts` | Per-lecture progress: quiz blocks, first answers, retries, scores |
+| `session-store.ts` | Per-lecture progress: quiz blocks, first answers, retries, scores, "Start quizzes over" |
 | `identity.ts` | Anonymous install ID and per-question SHA-256 dedup key |
 | `tum-live.ts` | Recording URL parsing, links and the TUM Live playlist URL check |
 | `tum-live-watch.ts` | TUM Live's watch response: title, duration, silences, offsets and the views' signed playlist URLs (memory only) |
