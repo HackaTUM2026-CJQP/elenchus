@@ -4,7 +4,7 @@
 
 The project is structured into two primary directories:
 `backend/` contains the entire backend-code, which is written in Python using [FastAPI](https://fastapi.tiangolo.com/).
-The browser extension lives in `extension/`.
+The browser extension lives in `extension/` and is written with [wxt](https://wxt.dev/guide/essentials/content-scripts.html#ui) in TypeScript.
 The frontend, which is a TypeScript-based [Next.js](https://nextjs.org/) application with [Shadcn/ui](https://ui.shadcn.com/) components, lives in `frontend/`.
 
 To install the necessary dependencies, open two separate terminal instances in the repository root and execute the following:
