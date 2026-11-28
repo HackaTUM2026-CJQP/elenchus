@@ -42,7 +42,7 @@ Clicking the extension icon opens the toolbar popup:
 ### 4. Watch (and optional "Explain what just happened" on manual pause)
 
 - While the video plays, **nothing overlays the video**—zero visual clutter.
-- The player's progress bar shows where the quizzes are: a short **blue** stretch where a quiz will pause the video, a faint one where a quiz is done or skipped. The marks take no clicks, so seeking works as before.
+- The player's progress bar shows where the quizzes are and how they went: a short stretch of the bar, **blue** where a quiz will still pause the video, **green** for a quiz done without mistakes, **orange** for one with a wrong answer and faint for one that was only skipped (skips don't count as mistakes). The marks take no clicks, so seeking works as before.
 - If the student **manually pauses** the video (outside of a quiz), a subtle **✨ Explain what just happened** button appears in the bottom corner of the player without covering the slide. Clicking it opens a compact side/corner panel with an AI explanation of the last ~2–3 minutes + current slide and a follow-up chat input. Pressing play automatically closes the panel.
 
 ### 5. A quiz appears

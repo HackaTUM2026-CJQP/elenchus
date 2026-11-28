@@ -36,6 +36,7 @@ import {
   type PlannedQuiz,
 } from "@/lib/quiz/scheduler";
 import {
+  blockOutcome,
   clearQuestionFeedback,
   computeLectureScore,
   emptyLectureSession,
@@ -436,8 +437,8 @@ export class LectureController implements ContentActions {
   }
 
   /** Shows the plan on the progress bar (see `progress-markers.ts`): every
-   * quiz while quizzes are on, marked upcoming while it can still pause the
-   * video. */
+   * quiz while quizzes are on, upcoming while it can still pause the video,
+   * otherwise with how its block went. */
   private publishMarkers(): void {
     const upcoming = new Set(
       upcomingQuizzes(this.triggerablePlan()).map((quiz) => quiz.blockId),
@@ -446,7 +447,9 @@ export class LectureController implements ContentActions {
     const markers: QuizMarker[] = this.enabled
       ? this.plan.map((quiz) => ({
           atSec: quiz.timeSec - offset,
-          upcoming: upcoming.has(quiz.blockId),
+          state: upcoming.has(quiz.blockId)
+            ? "upcoming"
+            : blockOutcome(this.session, quiz.questionIds),
         }))
       : [];
     if (!sameMarkers(this.store.get().quizMarkers, markers)) {
@@ -1138,7 +1141,7 @@ function sameMarkers(
     a.length === b.length &&
     a.every(
       (marker, i) =>
-        marker.atSec === b[i]!.atSec && marker.upcoming === b[i]!.upcoming,
+        marker.atSec === b[i]!.atSec && marker.state === b[i]!.state,
     )
   );
 }

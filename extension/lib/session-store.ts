@@ -342,6 +342,31 @@ export function computeBlockScores(session: LectureSession): BlockScore[] {
   }));
 }
 
+/** How a quiz block went, from the first answers to its questions. */
+export type BlockOutcome =
+  /** No question answered wrongly, at least one correctly. */
+  | "correct"
+  /** At least one question answered wrongly. */
+  | "mistakes"
+  /** Only skipped (skips are not mistakes). */
+  | "skipped";
+
+export function blockOutcome(
+  session: LectureSession,
+  questionIds: readonly string[],
+): BlockOutcome {
+  const score = scoreOf(
+    questionIds.flatMap((id) => {
+      const answer = session.answers[id];
+      return answer ? [answer] : [];
+    }),
+  );
+  if (score.correct < score.answered) {
+    return "mistakes";
+  }
+  return score.correct > 0 ? "correct" : "skipped";
+}
+
 export function isBlockFinished(
   session: LectureSession,
   blockId: string,
