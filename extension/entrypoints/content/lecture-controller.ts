@@ -132,6 +132,7 @@ export class LectureController implements ContentActions {
       quiz: null,
       summaryOpen: false,
       session: this.session,
+      quizData: null,
     });
     this.cleanups.push(
       watchSettings((settings) => this.applySettings(settings)),
@@ -176,7 +177,12 @@ export class LectureController implements ContentActions {
     this.timers.forEach((timer) => clearTimeout(timer));
     this.timers.clear();
     this.clearPreciseTimer();
-    this.store.set({ lecture: null, quiz: null, summaryOpen: false });
+    this.store.set({
+      lecture: null,
+      quiz: null,
+      summaryOpen: false,
+      quizData: null,
+    });
   }
 
   // ---------------------------------------------------------------------
@@ -266,6 +272,7 @@ export class LectureController implements ContentActions {
     }
     const previous = this.quizData;
     this.quizData = result.data;
+    this.store.set({ quizData: result.data });
     this.loadError = null;
     this.retryDelayMs = RETRY_INITIAL_MS;
     this.updateLectureInfo();

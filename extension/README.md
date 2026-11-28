@@ -72,7 +72,7 @@ the student's TUM Live user ID). The backend needs those links to download a
 recording that requires a login; it uses them only in memory while it
 processes the lecture and never stores or logs them. The extension never logs
 them or keeps them in `storage.local` either, and the background script
-forwards only https HLS playlists on TUM Live's hosts. Cookies, the session,
-download links and account data never leave the browser. Attempts carry only
+forwards only https HLS playlists on TUM Live's hosts. Cookies, the session
+and the password never leave the browser. Attempts carry only
 `hex(SHA-256(installId + ":" + questionId))`, and nothing is sent when "Share
 anonymous stats" is off. Progress and answer history stay in `storage.local`.

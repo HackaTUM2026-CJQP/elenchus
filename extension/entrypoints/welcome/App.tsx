@@ -38,9 +38,10 @@ const DEFAULT_ROWS: { setting: string; value: string }[] = [
 /** Matches the privacy principle in userExperience.md. */
 const PRIVACY_POINTS: string[] = [
   "Your answers, scores and settings stay in this browser.",
-  "To prepare a lecture's questions, the extension passes TUM Live's temporary video link (valid for 7 hours) to our server. The server uses it only to download that lecture's audio and slides, and never stores or logs it.",
-  "Your TUM Live cookies, account data and answer history never leave your device.",
-  "With “Share anonymous stats” on, only which option you picked on your first try is counted, so lecturers see hard topics. Turn it off anytime in the popup.",
+  "To prepare a lecture's questions, the extension passes TUM Live's temporary video link to our server. The link is valid for 7 hours and contains your TUM Live user ID, so TUM Live can check that you may watch the recording. The server uses it only in memory to download that lecture's audio and slides, and never stores or logs it.",
+  "When you ask “Explain what just happened”, the current video frame, the paused position and your follow-up questions go to our server so it can write the answer. They are not stored.",
+  "Your TUM Live cookies, password and answer history never leave your device.",
+  "With “Share anonymous stats” on, the option you picked on your first try (or that you skipped) and whether you rewatched first are counted, never linked to you, so lecturers see hard topics. Turn it off anytime in the popup.",
 ];
 
 const PIN_STEPS = import.meta.env.FIREFOX
