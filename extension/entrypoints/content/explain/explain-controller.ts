@@ -159,12 +159,13 @@ export class ExplainController implements ExplainActions {
   /** Whether the paused video may be explained now; `ignoreSeeking` keeps an
    * open panel while the student moves the paused video. */
   private canExplain(ignoreSeeking = false): boolean {
-    const { quiz, summaryOpen, lecture } = this.content.get();
+    const { quiz, summaryOpen, lecture, courseNotEnabled } = this.content.get();
     const video = this.player.player?.video;
     return (
       lecture !== null &&
       canExplainPause({
-        enabled: this.enabled,
+        // The backend refuses explanations for a course without quizzes.
+        enabled: this.enabled && !courseNotEnabled,
         quizActive: quiz !== null,
         summaryOpen,
         video: video
