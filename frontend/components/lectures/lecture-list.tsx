@@ -1,107 +1,182 @@
 import Link from "next/link";
 
-import {
-  ChevronRightIcon,
-  FileUpIcon,
-  ListChecksIcon,
-  UsersIcon,
-} from "lucide-react";
+import { ChevronRightIcon, FileUpIcon } from "lucide-react";
 
 import { AccuracyMeter } from "@/components/accuracy";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ErrorState } from "@/components/error-state";
+import {
+  AttentionOverview,
+  type AttentionEntry,
+} from "@/components/lectures/attention-overview";
 import { ImportLectureDialog } from "@/components/lectures/import-lecture-dialog";
 import { LectureStatusBadge } from "@/components/lectures/lecture-status-badge";
 import { ProcessingProgress } from "@/components/lectures/processing-progress";
 import { Skeleton } from "@/components/ui/skeleton";
-
-import type { LectureSummary } from "@/lib/api-client";
-import { getLectures } from "@/lib/backend";
 import {
-  formatDate,
-  formatDateTime,
-  formatTerm,
-  pluralize,
-} from "@/lib/format";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+import type { AnalyticsOut, LectureSummary } from "@/lib/api-client";
+import { getAnalyticsByLecture, getLectures } from "@/lib/backend";
+import { formatTerm, pluralize } from "@/lib/format";
 import { isProcessing } from "@/lib/lecture-status";
+import { cn } from "@/lib/utils";
 
-const COLUMNS =
-  "lg:grid-cols-[minmax(0,1fr)_10rem_6rem_6rem_8rem_7rem_1rem] lg:gap-x-6";
+type CourseGroup = {
+  key: string;
+  name: string;
+  term: string | null;
+  lectures: LectureSummary[];
+};
 
-function LectureRow({ lecture }: { lecture: LectureSummary }) {
-  const term = formatTerm(lecture.course);
+/** Lectures grouped by course, newest course activity first. */
+function groupByCourse(lectures: LectureSummary[]): CourseGroup[] {
+  const groups = new Map<string, CourseGroup>();
+  for (const lecture of lectures) {
+    const key = `${lecture.course.id}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        name: lecture.course.name,
+        term: formatTerm(lecture.course),
+        lectures: [],
+      };
+      groups.set(key, group);
+    }
+    group.lectures.push(lecture);
+  }
+  return [...groups.values()];
+}
+
+function AttentionCount({ count }: { count: number | null }) {
+  if (count === null || count === 0) {
+    return <span className="text-muted-foreground">None</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 font-medium text-status-critical">
+      <span aria-hidden className="size-2 rounded-full bg-status-critical" />
+      {pluralize(count, "question")}
+    </span>
+  );
+}
+
+function LectureRow({
+  lecture,
+  analytics,
+}: {
+  lecture: LectureSummary;
+  analytics: AnalyticsOut | undefined;
+}) {
   const hidden = lecture.question_count - lecture.active_question_count;
   const processing = isProcessing(lecture.status);
+  const attention = analytics ? analytics.needs_attention.length : null;
 
   return (
-    <li
-      className={`group/row relative grid gap-3 px-4 py-4 transition-colors hover:bg-muted/60 lg:items-center lg:px-5 ${COLUMNS}`}
-    >
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="truncate text-caption text-muted-foreground">
-          {lecture.course.name}
-          {term && <span> · {term}</span>}
-        </p>
-        <Link
-          href={`/lectures/${lecture.tum_stream_id}`}
-          className="line-clamp-2 text-[0.9375rem] leading-snug font-semibold outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-        >
-          {lecture.title}
-        </Link>
-        {lecture.status === "failed" && (
-          <p className="line-clamp-2 text-caption text-destructive">
-            {lecture.error_message ??
-              "Processing failed for an unknown reason."}
-          </p>
-        )}
-        {processing && (
-          <div className="mt-1 max-w-md">
-            <ProcessingProgress lecture={lecture} />
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:contents">
-        <div>
-          <LectureStatusBadge status={lecture.status} className="h-6 px-2" />
-        </div>
-        <div className="flex items-center gap-1.5 text-caption text-muted-foreground lg:block lg:text-right">
-          <ListChecksIcon className="size-3.5 lg:hidden" aria-hidden />
-          <span className="font-medium text-foreground tabular-nums lg:text-sm">
-            {lecture.active_question_count}
+    <TableRow className="group/row relative">
+      <TableCell className="py-3.5 pl-0 whitespace-normal">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Link
+            href={`/lectures/${lecture.tum_stream_id}`}
+            className="line-clamp-2 text-[0.9375rem] leading-snug font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+          >
+            {lecture.title}
+          </Link>
+          <span className="flex flex-wrap gap-x-3 text-caption text-muted-foreground md:hidden">
+            <span>{pluralize(lecture.active_question_count, "question")}</span>
+            <span>{pluralize(lecture.total_attempts, "answer")}</span>
           </span>
-          <span className="lg:hidden"> questions</span>
-          {hidden > 0 && (
-            <span className="lg:block lg:text-xs">
-              <span className="lg:hidden"> ·</span> +{hidden} hidden
-            </span>
+          {lecture.status !== "completed" && (
+            <div className="flex flex-col gap-1.5 pt-1">
+              <LectureStatusBadge
+                status={lecture.status}
+                className="h-6 w-fit px-2"
+              />
+              {processing && (
+                <div className="max-w-md">
+                  <ProcessingProgress lecture={lecture} />
+                </div>
+              )}
+              {lecture.status === "failed" && (
+                <p className="line-clamp-2 text-caption text-destructive">
+                  {lecture.error_message ??
+                    "Processing failed for an unknown reason."}
+                </p>
+              )}
+            </div>
           )}
         </div>
-        <div className="flex items-center gap-1.5 text-caption text-muted-foreground lg:block lg:text-right">
-          <UsersIcon className="size-3.5 lg:hidden" aria-hidden />
-          <span className="font-medium text-foreground tabular-nums lg:text-sm">
-            {lecture.total_attempts.toLocaleString("en-GB")}
+      </TableCell>
+      <TableCell className="text-right tabular-nums max-md:hidden">
+        {lecture.active_question_count}
+        {hidden > 0 && (
+          <span className="block text-caption text-muted-foreground">
+            +{hidden} hidden
           </span>
-          <span className="lg:hidden"> attempts</span>
-        </div>
-        <AccuracyMeter
-          fraction={lecture.avg_accuracy}
-          className="w-28 lg:w-auto"
+        )}
+      </TableCell>
+      <TableCell className="text-right tabular-nums max-md:hidden">
+        {lecture.total_attempts.toLocaleString("en-GB")}
+      </TableCell>
+      <TableCell>
+        <AccuracyMeter fraction={lecture.avg_accuracy} />
+      </TableCell>
+      <TableCell className="max-lg:hidden">
+        <AttentionCount count={attention} />
+      </TableCell>
+      <TableCell className="w-6 pr-0">
+        <ChevronRightIcon
+          aria-hidden
+          className="ml-auto size-4 text-muted-foreground transition-transform group-hover/row:translate-x-0.5"
         />
-      </div>
+      </TableCell>
+    </TableRow>
+  );
+}
 
-      <time
-        dateTime={lecture.updated_at}
-        title={formatDateTime(lecture.updated_at)}
-        className="text-caption text-muted-foreground tabular-nums max-lg:hidden"
-      >
-        {formatDate(lecture.updated_at)}
-      </time>
-      <ChevronRightIcon
-        className="size-4 text-muted-foreground transition-transform group-hover/row:translate-x-0.5 max-lg:hidden"
-        aria-hidden
-      />
-    </li>
+function CourseRows({
+  group,
+  analytics,
+  first,
+}: {
+  group: CourseGroup;
+  analytics: Map<number, AnalyticsOut>;
+  first: boolean;
+}) {
+  return (
+    <TableBody>
+      <TableRow className="border-b-0 hover:bg-transparent">
+        <TableHead
+          colSpan={6}
+          scope="rowgroup"
+          className={cn("h-auto px-0 pb-1", first ? "pt-4" : "pt-8")}
+        >
+          <span className="flex flex-wrap items-baseline justify-between gap-x-6">
+            <span className="text-[1.0625rem] font-semibold tracking-tight text-foreground">
+              {group.name}
+            </span>
+            {group.term && (
+              <span className="text-caption font-normal text-muted-foreground">
+                {group.term}
+              </span>
+            )}
+          </span>
+        </TableHead>
+      </TableRow>
+      {group.lectures.map((lecture) => (
+        <LectureRow
+          key={lecture.lecture_id}
+          lecture={lecture}
+          analytics={analytics.get(lecture.tum_stream_id)}
+        />
+      ))}
+    </TableBody>
   );
 }
 
@@ -170,76 +245,99 @@ export async function LectureList() {
     return <EmptyLectures />;
   }
 
+  const answered = lectures.filter((lecture) => lecture.total_attempts > 0);
+  const analytics = await getAnalyticsByLecture(
+    answered.map((lecture) => lecture.tum_stream_id),
+  );
+  const attention: AttentionEntry[] = answered.flatMap((lecture) =>
+    (analytics.get(lecture.tum_stream_id)?.needs_attention ?? []).map(
+      (item) => ({ lecture, item }),
+    ),
+  );
   const processing = lectures.filter((lecture) =>
     isProcessing(lecture.status),
   ).length;
 
   return (
-    <section
-      aria-labelledby="lecture-list-heading"
-      className="flex flex-col gap-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2
-          id="lecture-list-heading"
-          className="text-caption text-muted-foreground"
-        >
-          {pluralize(lectures.length, "lecture")}
-          {processing > 0 && ` · ${processing} processing`}
-        </h2>
-        {processing > 0 && (
-          <AutoRefresh label="Updating automatically while lectures are processing" />
-        )}
-      </div>
-      <div className="overflow-hidden rounded-xl border bg-card shadow-xs dark:shadow-none">
-        <div
-          aria-hidden
-          className={`hidden border-b bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground lg:grid ${COLUMNS}`}
-        >
-          <span>Lecture</span>
-          <span>Status</span>
-          <span className="text-right">Questions</span>
-          <span className="text-right">Attempts</span>
-          <span>Accuracy</span>
-          <span>Updated</span>
-          <span />
+    <div className="flex flex-col gap-12">
+      <AttentionOverview
+        entries={attention}
+        answeredLectures={answered.length}
+      />
+      <section
+        aria-labelledby="lecture-list-heading"
+        className="flex flex-col gap-2"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+          <h2
+            id="lecture-list-heading"
+            className="text-[1.0625rem] font-semibold tracking-tight"
+          >
+            By course
+          </h2>
+          {processing > 0 ? (
+            <AutoRefresh
+              label={`${pluralize(processing, "lecture")} processing, updating automatically`}
+            />
+          ) : (
+            <span className="text-caption text-muted-foreground">
+              {pluralize(lectures.length, "lecture")}
+            </span>
+          )}
         </div>
-        <ul className="divide-y">
-          {lectures.map((lecture) => (
-            <LectureRow key={lecture.lecture_id} lecture={lecture} />
+        <Table className="text-sm">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-0 text-caption font-normal text-muted-foreground">
+                Course and lecture
+              </TableHead>
+              <TableHead className="w-24 text-right text-caption font-normal text-muted-foreground max-md:hidden">
+                Questions
+              </TableHead>
+              <TableHead className="w-24 text-right text-caption font-normal text-muted-foreground max-md:hidden">
+                Answers
+              </TableHead>
+              <TableHead className="w-32 text-caption font-normal text-muted-foreground">
+                Accuracy
+              </TableHead>
+              <TableHead className="w-36 text-caption font-normal text-muted-foreground max-lg:hidden">
+                Below 45 %
+              </TableHead>
+              <TableHead className="w-6 pr-0">
+                <span className="sr-only">Open</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          {groupByCourse(lectures).map((group, index) => (
+            <CourseRows
+              key={group.key}
+              group={group}
+              analytics={analytics}
+              first={index === 0}
+            />
           ))}
-        </ul>
-      </div>
-    </section>
+        </Table>
+      </section>
+    </div>
   );
 }
 
 export function LectureListSkeleton() {
   return (
-    <div className="flex flex-col gap-3" aria-busy="true" aria-live="polite">
+    <div className="flex flex-col gap-12" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading lectures…</span>
-      <Skeleton className="h-5 w-24" />
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="hidden h-10 border-b bg-muted/40 lg:block" />
-        <div className="divide-y">
-          {Array.from({ length: 3 }, (_, index) => (
-            <div
-              key={index}
-              className={`grid gap-3 px-4 py-4 lg:items-center lg:px-5 ${COLUMNS}`}
-            >
-              <div className="flex flex-col gap-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-5 w-64 max-w-full" />
-              </div>
-              <Skeleton className="h-6 w-24 rounded-full" />
-              <Skeleton className="h-4 w-10 lg:ml-auto" />
-              <Skeleton className="h-4 w-10 lg:ml-auto" />
+      {Array.from({ length: 2 }, (_, section) => (
+        <div key={section} className="flex flex-col gap-4">
+          <Skeleton className="h-6 w-56" />
+          {Array.from({ length: 3 }, (_, row) => (
+            <div key={row} className="flex items-center gap-6 border-b py-3">
+              <Skeleton className="h-5 w-12" />
+              <Skeleton className="h-5 flex-1" />
               <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-4 w-20" />
             </div>
           ))}
         </div>
-      </div>
+      ))}
     </div>
   );
 }

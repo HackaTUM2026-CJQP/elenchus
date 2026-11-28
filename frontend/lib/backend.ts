@@ -101,6 +101,34 @@ export async function getLectures(): Promise<Result<LectureSummary[]>> {
   return settle<LectureSummary[]>(api.lectures.listLectures(readOptions()));
 }
 
+/**
+ * Analytics of several lectures at once, for the overview. Lectures whose
+ * analytics fail to load are left out, so one broken lecture does not hide
+ * the others.
+ */
+export async function getAnalyticsByLecture(
+  tumStreamIds: readonly number[],
+): Promise<Map<number, AnalyticsOut>> {
+  await connection();
+  const results = await Promise.all(
+    tumStreamIds.map((tumStreamId) =>
+      settle<AnalyticsOut>(
+        api.analytics.getLectureAnalytics(
+          { tum_stream_id: tumStreamId },
+          readOptions(),
+        ),
+      ),
+    ),
+  );
+  const byLecture = new Map<number, AnalyticsOut>();
+  results.forEach((result, index) => {
+    if (result.ok) {
+      byLecture.set(tumStreamIds[index]!, result.data);
+    }
+  });
+  return byLecture;
+}
+
 export type LectureDashboard = {
   lecture: LectureSummary;
   questions: QuestionWithStats[];

@@ -1,7 +1,5 @@
 import Link from "next/link";
 
-import { GraduationCapIcon } from "lucide-react";
-
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export function SiteHeader() {
@@ -12,15 +10,12 @@ export function SiteHeader() {
           href="/"
           className="-ml-1 flex items-center gap-2.5 rounded-lg p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <GraduationCapIcon className="size-4.5" aria-hidden />
-          </span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-sm font-semibold">
-              TUM Live Active Recall
+          <span className="flex items-baseline gap-2 leading-none">
+            <span className="text-base font-semibold tracking-tight">
+              Active Recall
             </span>
-            <span className="text-xs text-muted-foreground">
-              Lecturer dashboard
+            <span className="text-caption text-muted-foreground">
+              for TUM Live lecturers
             </span>
           </span>
         </Link>
