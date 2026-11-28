@@ -5,6 +5,7 @@
 The project is structured into two primary directories:
 `backend/` contains the entire backend-code, which is written in Python using [FastAPI](https://fastapi.tiangolo.com/).
 The browser extension lives in `extension/`.
+The frontend, which is a TypeScript-based [Next.js](https://nextjs.org/) application with [Shadcn/ui](https://ui.shadcn.com/) components, lives in `frontend/`.
 
 To install the necessary dependencies, open two separate terminal instances in the repository root and execute the following:
 
@@ -13,6 +14,13 @@ To install the necessary dependencies, open two separate terminal instances in t
 ```sh
 cd backend/
 uv sync --locked
+```
+
+**Frontend Setup:**
+
+```sh
+cd frontend/
+npm ci
 ```
 
 #### Database Setup
@@ -44,9 +52,24 @@ alembic upgrade head # Creates/updates the database tables, see "Database migrat
 fastapi dev
 ```
 
+**Start the Frontend:**
+
+```sh
+cd frontend/
+npm run build:api-client # Will be explained later
+npm run dev
+```
+
 Once both services are running, the application can be accessed at the following addresses:
 
 - **API Documentation:** `http://localhost:8000/docs`
+- **Frontend:** `http://localhost:3000`
+
+The API Documentation is one of the key reasons for using FastAPI in the backend:
+It provides a complete and up-to-date documentation of the backend, because it is automatically generated from the backend-code by FastAPI.
+In the frontend, we can then use [Hey API](https://heyapi.dev/) to generate an SDK for our backend automatically, saving tons of work wasted on writing `fetch`-statements by hand.
+This is the reason why you need to start the backend first:
+`npm run build:api-client` fetches the current API documentation from the backend and generates the SDK that the frontend uses for interacting with the backend.
 
 ## Database migrations
 
@@ -69,5 +92,7 @@ You don't need to run `alembic upgrade head` when using Docker Compose: the back
 ## Best practices
 
 The backend uses `ruff check` for linting and `ruff format` for formatting.\
-The extension uses `eslint` (`npm run lint`) for linting and `prettier` (`npm run format`) for formatting.\
+The frontend and extension use `eslint` (`npm run lint`) for linting and `prettier` (`npm run format`) for formatting.\
 Before committing, you should always run the formatters and linters and make sure that they pass.
+
+The frontend should render components on the server where possible and follow the [Next.js Guide for interactive applications](https://nextjs.org/docs/app/guides/interactive-apps).
