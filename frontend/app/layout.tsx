@@ -44,7 +44,7 @@ export default function RootLayout({
       <body className="min-h-svh">
         <ThemeProvider>
           <SiteHeader />
-          <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+          <main className="mx-auto w-full max-w-312 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
             {children}
           </main>
           <Toaster richColors closeButton />

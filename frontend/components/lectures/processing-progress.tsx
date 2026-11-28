@@ -33,7 +33,7 @@ export function ProcessingProgress({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+      <div className="flex items-baseline justify-between gap-2 text-caption text-muted-foreground">
         <span id={labelId}>{label}</span>
         {detail && <span className="tabular-nums">{detail}</span>}
       </div>
@@ -48,10 +48,10 @@ export function ProcessingProgress({
         className="relative h-1.5 w-full overflow-hidden rounded-full bg-muted"
       >
         {progress === null ? (
-          <div className="absolute inset-y-0 w-1/3 animate-pulse rounded-full bg-sky-500/60" />
+          <div className="absolute inset-y-0 w-1/3 animate-pulse rounded-full bg-primary/60" />
         ) : (
           <div
-            className="h-full rounded-full bg-sky-500 transition-[width] duration-500"
+            className="h-full rounded-full bg-primary transition-[width] duration-500"
             style={{ width: `${Math.max(progress * 100, 3)}%` }}
           />
         )}

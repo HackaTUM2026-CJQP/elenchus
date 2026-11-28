@@ -66,9 +66,45 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Berlin",
 });
 
+const dateTimeFormatter = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Europe/Berlin",
+});
+
 export function formatDate(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : dateFormatter.format(date);
+}
+
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : dateTimeFormatter.format(date);
+}
+
+/**
+ * Topic tags come from the AI in any case ("softmax as soft max"). Shows them
+ * in sentence case and keeps acronyms such as "ReLU" or "L2" as they are.
+ */
+export function humanizeTopic(tag: string): string {
+  const text = tag.replace(/[_\s]+/g, " ").trim();
+  const firstWord = text.split(" ", 1)[0] ?? "";
+  // "iLab1" or "ReLU" already have deliberate casing.
+  if (firstWord !== firstWord.toLocaleLowerCase()) {
+    return text;
+  }
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+}
+
+/** "WiSe 2026" or "SoSe 2026", or null when the course has no term. */
+export function formatTerm(course: {
+  term: string | null;
+  year: number | null;
+}): string | null {
+  if (!course.term || !course.year) {
+    return null;
+  }
+  return `${course.term === "W" ? "WiSe" : "SoSe"} ${course.year}`;
 }
 
 export function pluralize(count: number, singular: string, plural?: string) {

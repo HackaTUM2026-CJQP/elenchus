@@ -8,10 +8,12 @@ import {
 
 export default function HomePage() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Lectures</h1>
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem] sm:leading-9">
+            Lectures
+          </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Review the AI-generated quiz questions of your TUM Live lectures,
             verify or pin the important ones and see where students struggle.

@@ -33,9 +33,9 @@ export function AutoRefresh({
   }, [intervalMs, router]);
 
   return (
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
       <RefreshCwIcon
-        className="size-3 animate-spin [animation-duration:3s] motion-reduce:animate-none"
+        className="size-3.5 animate-spin [animation-duration:3s] motion-reduce:animate-none"
         aria-hidden
       />
       {label}

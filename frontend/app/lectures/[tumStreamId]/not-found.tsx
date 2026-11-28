@@ -4,6 +4,8 @@ import { SearchXIcon } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 
+import { cn } from "@/lib/utils";
+
 export default function LectureNotFound() {
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-16 text-center">
@@ -17,7 +19,7 @@ export default function LectureNotFound() {
           overview with its TUM Live link.
         </p>
       </div>
-      <Link href="/" className={buttonVariants({ variant: "outline" })}>
+      <Link href="/" className={cn(buttonVariants({ variant: "outline" }))}>
         Back to all lectures
       </Link>
     </div>

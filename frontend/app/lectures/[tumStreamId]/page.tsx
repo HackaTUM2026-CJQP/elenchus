@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { KpiCards } from "@/components/analytics/kpi-cards";
+import { KpiStrip } from "@/components/analytics/kpi-strip";
 import { NeedsAttention } from "@/components/analytics/needs-attention";
+import { StruggleChartCard } from "@/components/analytics/struggle-chart-card";
 import { ErrorState } from "@/components/error-state";
 import { LectureHeader } from "@/components/lectures/lecture-header";
-import { QuestionTimeline } from "@/components/questions/question-timeline";
+import { QuestionBrowser } from "@/components/questions/question-browser";
 
 import { getLectureDashboard } from "@/lib/backend";
 import { parseStreamIdParam } from "@/lib/route-params";
@@ -43,17 +44,19 @@ export default async function LecturePage({ params }: LecturePageProps) {
   const { lecture, questions, analytics } = result.data;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8 sm:gap-10">
       <LectureHeader lecture={lecture} />
       <div className="flex flex-col gap-4">
-        <KpiCards analytics={analytics} />
-        <NeedsAttention
-          items={analytics.needs_attention}
-          courseSlug={lecture.course.slug}
-          tumStreamId={lecture.tum_stream_id}
-        />
+        <KpiStrip analytics={analytics} />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <StruggleChartCard lecture={lecture} questions={questions} />
+          <NeedsAttention
+            items={analytics.needs_attention}
+            questions={questions}
+          />
+        </div>
       </div>
-      <QuestionTimeline lecture={lecture} questions={questions} />
+      <QuestionBrowser lecture={lecture} questions={questions} />
     </div>
   );
 }

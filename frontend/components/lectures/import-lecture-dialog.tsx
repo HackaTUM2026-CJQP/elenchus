@@ -106,12 +106,12 @@ export function ImportLectureDialog() {
     >
       <DialogTrigger render={<Button />}>
         <PlusIcon data-icon="inline-start" aria-hidden />
-        Import TUM Live Lecture
+        Import lecture
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="gap-0 p-0 sm:max-w-lg">
         <form
           key={formKey}
-          className="grid gap-4"
+          className="flex flex-col"
           aria-describedby={error ? errorId : undefined}
           onSubmit={(event) => {
             // Submitting manually keeps the inputs filled if the import fails.
@@ -121,8 +121,10 @@ export function ImportLectureDialog() {
             startTransition(() => formAction(formData));
           }}
         >
-          <DialogHeader>
-            <DialogTitle>Import TUM Live Lecture</DialogTitle>
+          <DialogHeader className="gap-1.5 border-b px-6 pt-6 pb-5">
+            <DialogTitle className="pr-8 text-lg leading-7 font-semibold">
+              Import a TUM Live lecture
+            </DialogTitle>
             <DialogDescription>
               The backend transcribes the recording, reads the slides and
               generates the question pool, starting with the first 25 minutes.
@@ -130,58 +132,61 @@ export function ImportLectureDialog() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-2">
-            <Label htmlFor={urlId}>Recording URL</Label>
-            <Input
-              id={urlId}
-              name="lecture_url"
-              type="url"
-              inputMode="url"
-              required
-              autoComplete="off"
-              placeholder="https://live.rbg.tum.de/w/WiSe24ItP/54741"
-              aria-describedby={urlHintId}
-              aria-invalid={error ? true : undefined}
-              disabled={pending}
-            />
-            <p id={urlHintId} className="text-xs text-muted-foreground">
-              A recording link from live.rbg.tum.de or tum.live.
-            </p>
+          <div className="flex flex-col gap-6 px-6 py-6">
+            <div className="grid gap-2">
+              <Label htmlFor={urlId}>Recording URL</Label>
+              <Input
+                id={urlId}
+                name="lecture_url"
+                type="url"
+                inputMode="url"
+                required
+                autoComplete="off"
+                placeholder="https://live.rbg.tum.de/w/WiSe24ItP/54741"
+                aria-describedby={urlHintId}
+                aria-invalid={error ? true : undefined}
+                disabled={pending}
+                className="h-9"
+              />
+              <p id={urlHintId} className="text-caption text-muted-foreground">
+                A recording link from live.rbg.tum.de or tum.live.
+              </p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor={fileId}>
+                Slides{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </Label>
+              <Input
+                id={fileId}
+                name="slides"
+                type="file"
+                accept="application/pdf,.pdf"
+                aria-describedby={fileHintId}
+                disabled={pending}
+                className="h-9 cursor-pointer py-1.5 file:mr-3 file:h-6 file:cursor-pointer file:rounded-md file:bg-muted file:px-2 file:text-foreground"
+              />
+              <p id={fileHintId} className="text-caption text-muted-foreground">
+                The Moodle slide PDF (up to 25 MB) gives the AI extra context
+                for questions and explanations.
+              </p>
+            </div>
+
+            {error && (
+              <p
+                id={errorId}
+                role="alert"
+                className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor={fileId}>
-              Slides{" "}
-              <span className="font-normal text-muted-foreground">
-                (optional)
-              </span>
-            </Label>
-            <Input
-              id={fileId}
-              name="slides"
-              type="file"
-              accept="application/pdf,.pdf"
-              aria-describedby={fileHintId}
-              disabled={pending}
-              className="cursor-pointer file:mr-2 file:cursor-pointer"
-            />
-            <p id={fileHintId} className="text-xs text-muted-foreground">
-              The Moodle slide PDF (up to 25 MB) gives the AI extra context for
-              questions and explanations.
-            </p>
-          </div>
-
-          {error && (
-            <p
-              id={errorId}
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
-              {error}
-            </p>
-          )}
-
-          <DialogFooter>
+          <DialogFooter className="mx-0 mb-0 px-6 py-4">
             <DialogClose render={<Button variant="outline" type="button" />}>
               Cancel
             </DialogClose>
