@@ -21,12 +21,30 @@ export function resolveBackendUrl(raw: string | undefined): string {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error(`WXT_BACKEND_URL must use http or https: "${value}"`);
   }
+  if (url.protocol === "http:" && !isLocalHost(url.hostname)) {
+    // The backend receives signed TUM Live playlist URLs, video frames and
+    // chat questions, so only a backend on this machine may skip TLS.
+    throw new Error(
+      `WXT_BACKEND_URL must use https except for a local backend: "${value}"`,
+    );
+  }
   if (url.username || url.password || url.search || url.hash) {
     throw new Error(
       `WXT_BACKEND_URL must not contain credentials, a query or a fragment: "${value}"`,
     );
   }
   return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+}
+
+/** Loopback names a plain-http development backend may use. */
+function isLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "[::1]" ||
+    host.endsWith(".localhost")
+  );
 }
 
 /**

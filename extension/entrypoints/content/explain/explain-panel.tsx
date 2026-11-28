@@ -193,7 +193,8 @@ export function ExplainPanel({
         </Button>
       </form>
       <p className="px-3 pb-2 text-[0.7rem] text-muted-foreground">
-        AI-generated from the lecture. It can be wrong.
+        AI-generated from the lecture. It can be wrong. Sends this frame and
+        your questions to the quiz server, which doesn&apos;t store them.
       </p>
     </section>
   );
