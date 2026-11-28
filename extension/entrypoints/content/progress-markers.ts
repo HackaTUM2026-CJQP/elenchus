@@ -26,7 +26,9 @@ const MARKER_WIDTH_PX = 10;
  * the thin (3px) bar. */
 const MARKER_OVERHANG_PX = 2;
 const MARKER_COLORS: Readonly<Record<QuizMarkerState, string>> = {
-  upcoming: "#4ea4ff",
+  // The quiz's TUM blue (dark-mode shade: the bar sits on the video's dark
+  // bottom edge).
+  upcoming: "#5e94d4",
   correct: "#22c55e",
   // TUM orange, the quiz's colour for a wrong answer.
   mistakes: "#e37222",
