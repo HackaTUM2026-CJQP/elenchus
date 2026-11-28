@@ -5,9 +5,16 @@ description: Change the Postgres schema in backend/ with SQLAlchemy models and A
 
 # Database migrations
 
-The README makes the SQLAlchemy models in `backend/app/models.py` the source of truth for the schema. Alembic is configured in `[tool.alembic]` in `backend/pyproject.toml`: revisions go in `backend/migrations/versions/` as `<rev>_<slug>.py`, and `migrations/env.py` takes the database URL from `app/config.py` (`DATABASE_URL`). Each migration runs in its own transaction. Run every command from `backend/`.
+Run every command from `backend/`.
 
-If `migrations/env.py` or `app/models.py` doesn't exist yet, the Alembic setup isn't in the repository. Stop and ask instead of creating your own.
+**Check first:** if `migrations/env.py` or `app/models.py` is missing, the Alembic setup isn't in the repository yet. Stop and ask instead of creating it yourself; how to set it up is the team's call. Until it exists, `alembic upgrade head` fails, both in the README's setup steps and in the backend's Docker container, which runs it before starting the API.
+
+## How it's meant to work
+
+The README makes the SQLAlchemy models in `app/models.py` the source of truth for the schema. `[tool.alembic]` in `pyproject.toml` puts revisions in `migrations/versions/` as `<rev>_<slug>.py`, and `migrations/env.py` is to read the database URL from `app/config.py` (`DATABASE_URL`). Whoever writes `env.py`:
+
+- Sets `transaction_per_migration=True` in `context.configure(...)`. Without it, Alembic runs all pending migrations in one transaction, not one each as the README says.
+- Adds SQLAlchemy as a direct dependency (`uv add sqlalchemy`); today it only comes in through Alembic. The locked SQLAlchemy 2.1 uses psycopg 3 for `postgresql://` URLs, so `DATABASE_URL` works unchanged.
 
 ## Make a change
 
@@ -25,10 +32,12 @@ If `migrations/env.py` or `app/models.py` doesn't exist yet, the Alembic setup i
 
 ## Rules
 
-- One logical change per migration. Its message becomes the file name.
-- Never edit a migration that has been pushed. Add a new one that fixes it.
-- If a teammate pushed a migration with the same `down_revision` as yours, `alembic heads` shows two heads. Point your migration's `down_revision` at theirs and test again.
-- The backend container runs `alembic upgrade head` before starting the API, so a broken migration keeps the API from starting under Docker Compose.
+- One logical change per migration. Its message becomes the `<slug>` part of the file name.
+- Never edit a migration that is on `main`. Add a new one that fixes it. Your own migrations that aren't merged yet you may still change.
+- Two migrations with the same `down_revision` make `alembic heads` show two heads. This happens when you and a teammate add one at the same time:
+  - If yours isn't merged yet: run `uv run alembic downgrade <the shared down_revision>` to take yours off your database, set your `down_revision` to the teammate's revision, then `uv run alembic upgrade head`. If you only change `down_revision`, your database still counts as being at your revision, and `upgrade head` silently skips the teammate's migration.
+  - If both are already on `main`: run `uv run alembic merge heads -m "merge heads"` and commit the merge migration it creates.
+- A broken migration stops the backend container from starting under Docker Compose.
 
 ## Check your change
 

@@ -26,22 +26,25 @@ The GitHub issues hold the plan: [#5 Brainstorming](https://github.com/HackaTUM2
 
 - `backend/`: FastAPI, Python 3.14, uv, PostgreSQL through psycopg, Alembic migrations.
 - `extension/`: the browser extension, built with WXT, React, Tailwind CSS and shadcn/ui.
-- `frontend/`: a Next.js app with shadcn/ui. It calls the backend through an SDK that Hey API generates into `frontend/lib/api-client` (`npm run build:api-client`, with the backend running).
+- `frontend/`: a Next.js app with shadcn/ui. It calls the backend through an SDK that Hey API generates into `frontend/lib/api-client` (`npm run build:api-client`, with the backend running). The generated folder is ignored by git; don't commit it.
+
+`extension/` and `frontend/` need Node 22.18 or newer: older versions can't load their `prettier.config.ts`, and WXT requires Node 22.
 
 ## Guidance per task
 
 - Endpoints, request/response models, settings and SQL in `backend/`: [backend skill](.agents/skills/backend/SKILL.md).
 - Tables, columns, indexes or constraints: [database-migrations skill](.agents/skills/database-migrations/SKILL.md).
 - Anything in `extension/`: [extension skill](.agents/skills/extension/SKILL.md). Before building a new extension feature, look for a working WXT example ([wxt-examples.md](.agents/skills/extension/wxt-examples.md)).
-- Anything that reads from or controls TUM Live (its API, stream URLs, the video player): [tum-live skill](.agents/skills/tum-live/SKILL.md).
+- Anything that reads from or controls TUM Live (its API, subtitles, the video player, where to pause): [tum-live skill](.agents/skills/tum-live/SKILL.md).
 - Anything in `frontend/`: the Next.js note at the top of this file and the frontend part of `## Best practices` in the README.
 
 ## Before committing
 
-Run the formatters and linters for what you changed and make sure they pass:
+Run the formatters, linters and type checks for what you changed and make sure they pass:
 
 - `backend/`: `uv run ruff format` and `uv run ruff check`.
-- `extension/` and `frontend/`: `npm run format` and `npm run lint`.
+- `extension/`: `npm run format`, `npm run lint` and `npm run compile`.
+- `frontend/`: `npm run format`, `npm run lint` and `npm run typecheck`.
 
 Never commit `.env` files, secrets or real user data.
 

@@ -1,30 +1,50 @@
 ---
 name: tum-live
-description: Read lecture data from TUM Live (live.rbg.tum.de) or control its video player. Use when the extension or backend needs stream metadata, HLS playlist URLs, silence spans or the player element, or when choosing where to pause a lecture.
+description: Read lecture data from TUM Live (live.rbg.tum.de, tum.live) or control its video player. Use when the extension or backend needs stream metadata, subtitles, sections, silences, playlist URLs or the player element, or when choosing where to pause a lecture.
 ---
 
 # TUM Live
 
-TUM Live has no public API documentation. It runs on [TUM-Dev/gocast](https://github.com/TUM-Dev/gocast), which is open source: when a field or endpoint isn't covered here, read gocast's code rather than guessing. Record new findings in [issue #2](https://github.com/HackaTUM2026-CJQP/reply-challenge/issues/2) and in this skill.
+TUM Live runs on [TUM-Dev/gocast](https://github.com/TUM-Dev/gocast) (default branch `dev`; there is no `main`). Look things up in this order instead of guessing:
+
+1. The API docs: [live.rbg.tum.de/api/v2/docs/](https://live.rbg.tum.de/api/v2/docs/) (Swagger UI) and the spec at `/api/v2/docs/apiv2.swagger.json`. Most fields have descriptions.
+2. gocast's source on `dev`, starting with `apiv2/server/apiv2.proto`.
+
+Record new findings in [issue #2](https://github.com/HackaTUM2026-CJQP/reply-challenge/issues/2) and in this skill.
+
+TUM Live is served at both `live.rbg.tum.de` and `tum.live`; handle both.
 
 ## Watch endpoint
 
-`GET https://live.rbg.tum.de/api/v2/streams/{lectureId}/{streamId}/watch` returns everything needed to find and play a recording, and the extension can call it. Recording pages have URLs like `https://live.rbg.tum.de/w/<course>/<streamId>`.
+`GET https://live.rbg.tum.de/api/v2/streams/{slug}/{streamId}/watch` returns everything needed to find and play a recording. Both values come from the page URL `/w/{slug}/{streamId}`: `slug` is the course's slug, and the API answers 400 if it belongs to a different course. (Issue #2 calls the first value `{lectureId}`; it is the slug.)
 
 The fields we use:
 
-- `stream`: `id`, `displayName`, `start` and `end` (ISO timestamps), `duration` (seconds), `recording`, `liveNow`, `ended`.
-- `course`: `id`, `name` (for example "Introduction to Deep Learning (IN2346)"), `slug`, `year`, `term` (`"W"` for winter).
-- `views[]`: one HLS playlist (`playlistUrl`, an `.m3u8`) per `kind`: `WATCH_VIEW_KIND_COMBINED`, `WATCH_VIEW_KIND_PRESENTATION` (slides) and `WATCH_VIEW_KIND_CAMERA`. `defaultLayout` names the one the page shows first.
-- `silences[]`: `{start, end}` spans in seconds with no speech. In the example in issue #2, the first and last spans (about 25 and 33 minutes) are the time before and after the lecture. Use them to skip dead air when downloading or transcribing, and as candidate pause points, since pausing in a silence doesn't cut off a sentence.
+- `stream`: `id`, `displayName`, `start` and `end` (ISO timestamps), `recording`, `liveNow`, `ended`, and `duration` in seconds (missing until the recording has been processed).
+- `course`: `id`, `name` (for example "Introduction to Deep Learning (IN2346)"), `slug`, `year`, `term` (`"W"` or `"S"`).
+- `views[]`: one HLS playlist (`playlistUrl`) per `kind` (`WATCH_VIEW_KIND_COMBINED`, `_PRESENTATION`, `_CAMERA`). The lecture hall's settings can leave only one view, and the list is empty when nothing can be played.
+- `defaultLayout`: the layout the page opens with, a `WATCH_LAYOUT_*` value (`COMBINED`, `PRESENTATION`, `CAMERA` or `SPLIT`). It is not a view kind, so don't look up a view by it. `splitAvailable` says whether the split layout can be offered.
+- `subtitleLanguages`: the languages `GET /api/v2/streams/{slug}/{streamId}/subtitles/{lang}` has subtitles for. Empty means there is no transcript.
+- `silences[]`: `{start, end}` in seconds into the recording. TUM Live only reports silences of 30 seconds or more and merges ones closer together than that (`runner/pkg/actions/mksilence.go`), so a lecture has only a few. They are useful for skipping the time before and after the lecture, not for finding pause points.
+- `startOffset`, `endOffset`: when set, the recording was cut and the page only plays from `startOffset` to `endOffset`, both in seconds into the recording. The player counts from the cut, while silences, sections and subtitles count from the start of the recording (gocast `frontend/src/lib/watch-wiring.ts`). So player time = recording time − `startOffset` (0 when absent).
 - `viewer.signedIn`: whether the request carried the student's TUM Live session.
 
-Treat every field as optional: `subtitleLanguages`, `downloads` and `attachments` are often empty, and the response format can change without notice.
+`GET /api/v2/streams/{slug}/{streamId}/sections` returns the lecture's sections (a `description` and a start time as `startHours`, `startMinutes`, `startSeconds`), which mark topic changes when the lecturer has added them.
+
+## Choosing pause points
+
+Pause at a topic change and never mid-sentence. In order of preference: section starts, sentence ends from the subtitles, and silences only as a fallback. The subtitle text is also the input for generating questions.
 
 ## Video player
 
-The page uses Video.js. The `<video>` element is `document.querySelector("video.vjs-tech")`; use its standard `pause()`, `play()`, `currentTime` and `timeupdate` event to stop at a quiz point and continue afterwards. The element may not exist yet when the extension's script starts, so wait for it instead of querying once.
+The page uses Video.js. The `<video>` element is `document.querySelector("video.vjs-tech")`; use its standard `pause()`, `play()`, `currentTime` and `timeupdate` event to stop at a quiz point and continue afterwards.
+
+TUM Live is a single-page app (Vue Router, routes `/w/:slug/:streamID` and `/w/:slug/:streamID/:version`). The content script's `main()` runs only on a full page load, so:
+
+- Listen for page changes with `ctx.addEventListener(window, "wxt:locationchange", ...)` and set up again for the new lecture.
+- Don't keep a reference to the `<video>` element. It is created after the page loads, and switching layout remounts or replaces the player, so find it again (for example with a `MutationObserver`).
+- The split layout shows presentation and camera in two synced players, so there can be two `video.vjs-tech` elements.
 
 ## Privacy
 
-Never send the student's TUM Live cookies or session to our backend. The backend should only need public identifiers (course, stream ID, playlist URL) and the student's quiz answers.
+Only `slug` and `streamId` may leave the browser. Never send the student's TUM Live cookies, session or any `playlistUrl` or `downloads[].url` to our backend: TUM Live signs those URLs for the viewer with a token that contains their TUM Live user ID and expires after 7 hours (`tools/stream-signing.go`). If the backend needs a playlist, it calls the watch endpoint itself without a session, which only works for lectures that are public.
