@@ -86,8 +86,7 @@ export function LectureHeader({ lecture }: { lecture: LectureSummary }) {
           <AlertTitle>Processing failed</AlertTitle>
           <AlertDescription>
             {lecture.error_message ?? "The backend reported no reason."} Import
-            the lecture again from the overview to retry; finished parts are
-            kept.
+            the lecture again to retry; finished parts are kept.
           </AlertDescription>
         </Alert>
       )}

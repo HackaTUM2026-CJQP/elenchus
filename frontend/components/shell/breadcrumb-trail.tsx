@@ -12,13 +12,12 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
-import {
-  courseAnchor,
-  lectureIdFromPath,
-  type NavCourse,
-} from "@/lib/course-nav";
+import { lectureIdFromPath, type NavCourse } from "@/lib/course-nav";
 
-/** Overview / course / lecture, following the current route. */
+/**
+ * Where you are: "Needs attention" on the home page, course / lecture on a
+ * lecture page, and a way home everywhere else.
+ */
 export function BreadcrumbTrail({ courses }: { courses: NavCourse[] }) {
   const pathname = usePathname();
   const lectureId = lectureIdFromPath(pathname);
@@ -34,24 +33,12 @@ export function BreadcrumbTrail({ courses }: { courses: NavCourse[] }) {
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList className="flex-nowrap">
-        <BreadcrumbItem className={lecture ? "max-sm:hidden" : undefined}>
-          {pathname === "/" ? (
-            <BreadcrumbPage>Overview</BreadcrumbPage>
-          ) : (
-            <BreadcrumbLink render={<Link href="/" />}>Overview</BreadcrumbLink>
-          )}
-        </BreadcrumbItem>
-        {course && lecture && (
+        {course && lecture ? (
           <>
-            <BreadcrumbSeparator className="max-sm:hidden" />
             <BreadcrumbItem className="min-w-0 max-md:hidden">
-              <BreadcrumbLink
-                className="truncate"
-                title={course.name}
-                render={<Link href={`/#${courseAnchor(course.id)}`} />}
-              >
+              <span className="truncate" title={course.name}>
                 {course.name}
-              </BreadcrumbLink>
+              </span>
             </BreadcrumbItem>
             <BreadcrumbSeparator className="max-md:hidden" />
             <BreadcrumbItem className="min-w-0">
@@ -60,20 +47,23 @@ export function BreadcrumbTrail({ courses }: { courses: NavCourse[] }) {
               </BreadcrumbPage>
             </BreadcrumbItem>
           </>
+        ) : (
+          <BreadcrumbItem>
+            {pathname === "/" ? (
+              <BreadcrumbPage>Needs attention</BreadcrumbPage>
+            ) : (
+              <BreadcrumbLink render={<Link href="/" />}>
+                Needs attention
+              </BreadcrumbLink>
+            )}
+          </BreadcrumbItem>
         )}
       </BreadcrumbList>
     </Breadcrumb>
   );
 }
 
+/** Shown until the courses are loaded. */
 export function BreadcrumbFallback() {
-  return (
-    <Breadcrumb>
-      <BreadcrumbList>
-        <BreadcrumbItem>
-          <BreadcrumbLink render={<Link href="/" />}>Overview</BreadcrumbLink>
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
-  );
+  return <BreadcrumbTrail courses={[]} />;
 }

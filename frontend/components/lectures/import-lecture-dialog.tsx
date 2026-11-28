@@ -27,7 +27,7 @@ const INITIAL_STATE: ImportLectureState = { status: "idle" };
 function announce(state: Extract<ImportLectureState, { status: "success" }>) {
   if (state.lectureStatus === "failed") {
     toast.error("TUM Live recording could not be processed", {
-      description: "The lecture list shows the reason.",
+      description: "The lecture's page shows the reason.",
     });
   } else if (state.alreadyKnown) {
     toast.info("This lecture was already imported", {

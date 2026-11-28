@@ -5,7 +5,7 @@ import { ListChecksIcon, ShieldCheckIcon } from "lucide-react";
 
 import { FontSwitcher } from "@/components/font-switcher";
 import { CourseNavList } from "@/components/shell/course-nav-list";
-import { OverviewNavItem } from "@/components/shell/overview-nav-item";
+import { NeedsAttentionNavItem } from "@/components/shell/needs-attention-nav-item";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Sidebar,
@@ -22,8 +22,15 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 
-import { getLectures } from "@/lib/backend";
+import { getLectures, getNeedsAttention } from "@/lib/backend";
 import { buildCourseNav } from "@/lib/course-nav";
+
+async function NeedsAttentionNav() {
+  const result = await getNeedsAttention();
+  return (
+    <NeedsAttentionNavItem count={result.ok ? result.data.length : null} />
+  );
+}
 
 async function CourseNav() {
   const result = await getLectures();
@@ -52,9 +59,9 @@ function CourseNavSkeleton() {
 }
 
 /**
- * The TUM navy sidebar: overview, every course with its lectures, and the
- * display settings. Collapses to icons on desktop and becomes a sheet on
- * phones.
+ * The TUM navy sidebar: the questions that need attention, every course with
+ * its lectures, and the display settings. Collapses to icons on desktop and
+ * becomes a sheet on phones.
  */
 export function AppSidebar() {
   return (
@@ -86,7 +93,9 @@ export function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>
-            <OverviewNavItem />
+            <Suspense fallback={<NeedsAttentionNavItem count={null} />}>
+              <NeedsAttentionNav />
+            </Suspense>
           </SidebarMenu>
         </SidebarGroup>
         <SidebarGroup>

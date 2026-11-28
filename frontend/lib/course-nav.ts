@@ -16,11 +16,6 @@ export type NavCourse = {
   lectures: NavLecture[];
 };
 
-/** Anchor of a course's group in the overview's lecture table. */
-export function courseAnchor(courseId: number): string {
-  return `course-${courseId}`;
-}
-
 /**
  * Courses with their lectures, in the order the backend lists the lectures.
  * Only plain data, so it can be handed to Client Components.
