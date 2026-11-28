@@ -1,6 +1,6 @@
 ---
 name: tum-live
-description: Read lecture data from TUM Live (live.rbg.tum.de, tum.live) or control its video player. Use when the extension or backend needs stream metadata, subtitles, sections, silences, playlist URLs or the player element, or when choosing where to pause a lecture.
+description: Read lecture data from TUM Live (live.rbg.tum.de, tum.live) or control its video player. Use when the extension or backend needs stream metadata, subtitles, sections, silences, playlist URLs or the player element, or when sending lecture data to our backend.
 ---
 
 # TUM Live
@@ -31,10 +31,6 @@ The fields we use:
 
 `GET /api/v2/streams/{slug}/{streamId}/sections` returns the lecture's sections (a `description` and a start time as `startHours`, `startMinutes`, `startSeconds`), which mark topic changes when the lecturer has added them.
 
-## Choosing pause points
-
-Pause at a topic change and never mid-sentence. In order of preference: section starts, sentence ends from the subtitles, and silences only as a fallback. The subtitle text is also the input for generating questions.
-
 ## Video player
 
 The page uses Video.js. The `<video>` element is `document.querySelector("video.vjs-tech")`; use its standard `pause()`, `play()`, `currentTime` and `timeupdate` event to stop at a quiz point and continue afterwards.
@@ -47,4 +43,9 @@ TUM Live is a single-page app (Vue Router, routes `/w/:slug/:streamID` and `/w/:
 
 ## Privacy
 
-Only `slug` and `streamId` may leave the browser. Never send the student's TUM Live cookies, session or any `playlistUrl` or `downloads[].url` to our backend: TUM Live signs those URLs for the viewer with a token that contains their TUM Live user ID and expires after 7 hours (`tools/stream-signing.go`). If the backend needs a playlist, it calls the watch endpoint itself without a session, which only works for lectures that are public.
+The backend needs the signed `playlistUrl`s to download a lecture's audio and slides: most courses need a login, and only the student's signed URL plays them. The extension therefore passes the `playlistUrl` of each view from the student's `/watch` response to our backend's ingest endpoint (through the background script). Each URL carries a token with the student's TUM Live user ID that expires after 7 hours (gocast `tools/stream-signing.go`), so:
+
+- The backend uses the URLs only in memory while it processes that lecture. It never stores them in the database, never logs them, removes the `jwt` parameter from any error message, and sends them nowhere else.
+- The backend accepts only `https` URLs on TUM Live hosts (`live.rbg.tum.de`, `tum.live` and their subdomains), so a crafted URL can't make it fetch anything else.
+- If processing outlives the token, the next ingest call from a student brings a fresh URL.
+- Cookies, the session and `downloads[].url` never leave the browser.

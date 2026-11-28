@@ -35,7 +35,7 @@ The GitHub issues hold the plan: [#5 Brainstorming](https://github.com/HackaTUM2
 - Endpoints, request/response models, settings and SQL in `backend/`: [backend skill](.agents/skills/backend/SKILL.md).
 - Tables, columns, indexes or constraints: [database-migrations skill](.agents/skills/database-migrations/SKILL.md).
 - Anything in `extension/`: [extension skill](.agents/skills/extension/SKILL.md). Before building a new extension feature, look for a working WXT example ([wxt-examples.md](.agents/skills/extension/wxt-examples.md)).
-- Anything that reads from or controls TUM Live (its API, subtitles, the video player, where to pause): [tum-live skill](.agents/skills/tum-live/SKILL.md).
+- Anything that reads from or controls TUM Live (its API, subtitles, the video player, what may be sent to our backend): [tum-live skill](.agents/skills/tum-live/SKILL.md).
 - Anything in `frontend/`: the Next.js note at the top of this file and the frontend part of `## Best practices` in the README.
 
 ## Before committing

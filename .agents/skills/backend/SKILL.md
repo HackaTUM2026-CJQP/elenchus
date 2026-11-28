@@ -10,7 +10,7 @@ FastAPI with Pydantic models and hand-written SQL through psycopg 3 and a connec
 - `app/main.py`: the app, its lifespan (opens and closes the pool) and the OpenAPI operation IDs.
 - `app/config.py`: `Settings`, read from environment variables or `backend/.env`. Give new settings a default that works for local development.
 - `app/db.py`: the pool and the `DbConn` dependency.
-- There are no routers yet. Put each feature's routes in `app/routers/<tag>.py` as `router = APIRouter(prefix="/<tag>", tags=["<tag>"])` and register it in `app/main.py` with `app.include_router(...)`.
+- Each feature is a package named after its tag: `app/<tag>/router.py` (`router = APIRouter(tags=["<tag>"])`, registered in `app/main.py` with `app.include_router(...)`), `app/<tag>/schemas.py` for its Pydantic models and `app/<tag>/service.py` for its database logic. Models shared by several features go in `app/schemas/`; the ingestion pipeline and AI/transcription providers live in `app/services/`.
 
 Add Python packages with `uv add <package>` (`uv add --dev` for tools) and commit `pyproject.toml` and `uv.lock` together. The Docker build runs `uv sync --locked`, which fails on an outdated lock file.
 
