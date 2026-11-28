@@ -2,7 +2,8 @@
 
 import type { ComponentProps } from "react";
 
-import { openQuestion, questionHash } from "@/lib/question-selection";
+import { questionHash } from "@/lib/question-hash";
+import { openQuestion } from "@/lib/question-selection";
 
 /**
  * Opens a question's details on the lecture page. Renders a real link to

@@ -20,28 +20,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { importLecture, type ImportLectureState } from "@/lib/actions/lectures";
-import { pluralize } from "@/lib/format";
-import { isPdfFile, MAX_SLIDES_BYTES } from "@/lib/slides";
 import { parseTumLiveUrl, TUM_LIVE_URL_HINT } from "@/lib/tum-live";
 
 const INITIAL_STATE: ImportLectureState = { status: "idle" };
 
 function announce(state: Extract<ImportLectureState, { status: "success" }>) {
-  const slides =
-    state.slidesPages !== null
-      ? ` Slides attached (${pluralize(state.slidesPages, "page")}).`
-      : "";
   if (state.lectureStatus === "failed") {
     toast.error("TUM Live recording could not be processed", {
-      description: `The lecture card shows the reason.${slides}`,
+      description: "The lecture's page shows the reason.",
     });
   } else if (state.alreadyKnown) {
     toast.info("This lecture was already imported", {
-      description: `Its questions are reused, nothing is transcribed again.${slides}`,
+      description: "Its questions are reused, nothing is transcribed again.",
     });
   } else {
     toast.success("Lecture import started", {
-      description: `The first ~25 minutes are processed first, so the first quiz is ready soon.${slides}`,
+      description:
+        "The first ~25 minutes are processed first, so the first quiz is ready soon.",
     });
   }
 }
@@ -52,8 +47,6 @@ export function ImportLectureDialog() {
   const [showError, setShowError] = useState(false);
   const urlId = useId();
   const urlHintId = useId();
-  const fileId = useId();
-  const fileHintId = useId();
   const errorId = useId();
 
   const [state, formAction, pending] = useActionState(
@@ -61,21 +54,6 @@ export function ImportLectureDialog() {
       const url = String(formData.get("lecture_url") ?? "");
       if (!parseTumLiveUrl(url)) {
         return { status: "error", message: TUM_LIVE_URL_HINT } as const;
-      }
-      const slides = formData.get("slides");
-      if (slides instanceof File && slides.size > 0) {
-        if (!isPdfFile(slides)) {
-          return {
-            status: "error",
-            message: "The slides must be a PDF file.",
-          } as const;
-        }
-        if (slides.size > MAX_SLIDES_BYTES) {
-          return {
-            status: "error",
-            message: "The PDF must be 25 MB or smaller.",
-          } as const;
-        }
       }
 
       const next = await importLecture(previous, formData);
@@ -150,28 +128,6 @@ export function ImportLectureDialog() {
               />
               <p id={urlHintId} className="text-caption text-muted-foreground">
                 A recording link from live.rbg.tum.de or tum.live.
-              </p>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor={fileId}>
-                Slides{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </Label>
-              <Input
-                id={fileId}
-                name="slides"
-                type="file"
-                accept="application/pdf,.pdf"
-                aria-describedby={fileHintId}
-                disabled={pending}
-                className="h-9 cursor-pointer py-1.5 file:mr-3 file:h-6 file:cursor-pointer file:rounded-md file:bg-muted file:px-2 file:text-foreground"
-              />
-              <p id={fileHintId} className="text-caption text-muted-foreground">
-                The Moodle slide PDF (up to 25 MB) gives the AI extra context
-                for questions and explanations.
               </p>
             </div>
 

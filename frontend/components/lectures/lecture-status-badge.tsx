@@ -23,15 +23,15 @@ const STATUS_STYLES: Record<
   processing_first_chunk: {
     icon: Loader2Icon,
     spin: true,
-    className: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+    className: "bg-primary/10 text-primary-ink dark:bg-primary/20",
   },
   first_chunk_ready: {
     icon: SparklesIcon,
-    className: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+    className: "bg-primary/10 text-primary-ink dark:bg-primary/20",
   },
   completed: {
     icon: CircleCheckIcon,
-    className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    className: "bg-muted text-muted-foreground",
   },
   failed: {
     icon: CircleAlertIcon,
