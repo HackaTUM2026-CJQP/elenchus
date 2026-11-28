@@ -90,7 +90,7 @@ export function AccuracyLegend({ className }: { className?: string }) {
             className={cn("size-2.5 rounded-full", ACCURACY_BANDS[band].fill)}
           />
           <span>
-            <span className="text-foreground">
+            <span className="text-foreground tabular-nums">
               {ACCURACY_BANDS[band].range}
             </span>{" "}
             {ACCURACY_BANDS[band].label.toLowerCase()}

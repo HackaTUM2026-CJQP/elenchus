@@ -10,6 +10,7 @@ import { QuestionBrowser } from "@/components/questions/question-browser";
 
 import { getLectureDashboard } from "@/lib/backend";
 import { parseStreamIdParam } from "@/lib/route-params";
+import { groupByTopic } from "@/lib/topics";
 
 type LecturePageProps = { params: Promise<{ tumStreamId: string }> };
 
@@ -42,15 +43,18 @@ export default async function LecturePage({ params }: LecturePageProps) {
     notFound();
   }
   const { lecture, questions, analytics } = result.data;
+  const topics = groupByTopic(
+    analytics.needs_attention.map((item) => ({ lecture, item })),
+  );
 
   return (
-    <div className="flex flex-col gap-10 sm:gap-12">
+    <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-6">
         <LectureHeader lecture={lecture} />
-        <KpiStrip analytics={analytics} />
+        <KpiStrip analytics={analytics} topicsToRevisit={topics.length} />
       </div>
       <StruggleChartCard lecture={lecture} questions={questions} />
-      <NeedsAttention items={analytics.needs_attention} questions={questions} />
+      <NeedsAttention groups={topics} questions={questions} />
       <QuestionBrowser lecture={lecture} questions={questions} />
     </div>
   );

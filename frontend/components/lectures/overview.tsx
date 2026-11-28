@@ -2,16 +2,14 @@ import Link from "next/link";
 
 import { ChevronRightIcon, FileUpIcon } from "lucide-react";
 
-import { AccuracyMeter } from "@/components/accuracy";
+import { AccuracyDot, AccuracyMeter } from "@/components/accuracy";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ErrorState } from "@/components/error-state";
-import {
-  AttentionOverview,
-  type AttentionEntry,
-} from "@/components/lectures/attention-overview";
-import { ImportLectureDialog } from "@/components/lectures/import-lecture-dialog";
 import { LectureStatusBadge } from "@/components/lectures/lecture-status-badge";
 import { ProcessingProgress } from "@/components/lectures/processing-progress";
+import { StrugglingTopics } from "@/components/lectures/struggling-topics";
+import { SectionCard } from "@/components/section-card";
+import { StatTile, StatTiles } from "@/components/stat-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -22,37 +20,51 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import { NEEDS_ATTENTION_THRESHOLD } from "@/lib/accuracy";
 import type { AnalyticsOut, LectureSummary } from "@/lib/api-client";
 import { getAnalyticsByLecture, getLectures } from "@/lib/backend";
-import { formatTerm, pluralize } from "@/lib/format";
+import { buildCourseNav, courseAnchor } from "@/lib/course-nav";
+import { formatPercent, formatTerm, pluralize } from "@/lib/format";
 import { isProcessing } from "@/lib/lecture-status";
-import { cn } from "@/lib/utils";
+import { groupByTopic, type FlaggedQuestion } from "@/lib/topics";
 
 type CourseGroup = {
-  key: string;
+  id: number;
   name: string;
   term: string | null;
   lectures: LectureSummary[];
 };
 
-/** Lectures grouped by course, newest course activity first. */
+/** Lectures grouped by course, in the order the backend lists them. */
 function groupByCourse(lectures: LectureSummary[]): CourseGroup[] {
-  const groups = new Map<string, CourseGroup>();
+  const groups = new Map<number, CourseGroup>();
   for (const lecture of lectures) {
-    const key = `${lecture.course.id}`;
-    let group = groups.get(key);
+    let group = groups.get(lecture.course.id);
     if (!group) {
       group = {
-        key,
+        id: lecture.course.id,
         name: lecture.course.name,
         term: formatTerm(lecture.course),
         lectures: [],
       };
-      groups.set(key, group);
+      groups.set(lecture.course.id, group);
     }
     group.lectures.push(lecture);
   }
   return [...groups.values()];
+}
+
+/** Correct answers over all answered quizzes, weighted by answers. */
+function overallAccuracy(analytics: Iterable<AnalyticsOut>): number | null {
+  let correct = 0;
+  let answered = 0;
+  for (const entry of analytics) {
+    if (entry.overall_accuracy !== null && entry.answered_attempts > 0) {
+      correct += entry.overall_accuracy * entry.answered_attempts;
+      answered += entry.answered_attempts;
+    }
+  }
+  return answered > 0 ? correct / answered : null;
 }
 
 function AttentionCount({ count }: { count: number | null }) {
@@ -60,8 +72,8 @@ function AttentionCount({ count }: { count: number | null }) {
     return <span className="text-muted-foreground">None</span>;
   }
   return (
-    <span className="inline-flex items-center gap-1.5 font-medium text-status-critical">
-      <span aria-hidden className="size-2 rounded-full bg-status-critical" />
+    <span className="inline-flex items-center gap-1.5 font-medium text-accuracy-weak-ink">
+      <span aria-hidden className="size-2 rounded-full bg-accuracy-weak" />
       {pluralize(count, "question")}
     </span>
   );
@@ -80,7 +92,7 @@ function LectureRow({
 
   return (
     <TableRow className="group/row relative">
-      <TableCell className="py-3.5 pl-0 whitespace-normal">
+      <TableCell className="py-3.5 pl-4 whitespace-normal sm:pl-5">
         <div className="flex min-w-0 flex-col gap-1">
           <Link
             href={`/lectures/${lecture.tum_stream_id}`}
@@ -88,9 +100,9 @@ function LectureRow({
           >
             {lecture.title}
           </Link>
-          <span className="flex flex-wrap gap-x-3 text-caption text-muted-foreground md:hidden">
-            <span>{pluralize(lecture.active_question_count, "question")}</span>
-            <span>{pluralize(lecture.total_attempts, "answer")}</span>
+          <span className="text-caption text-muted-foreground tabular-nums @3xl/main:hidden">
+            {pluralize(lecture.active_question_count, "question")},{" "}
+            {pluralize(lecture.total_attempts, "answer")}
           </span>
           {lecture.status !== "completed" && (
             <div className="flex flex-col gap-1.5 pt-1">
@@ -113,7 +125,7 @@ function LectureRow({
           )}
         </div>
       </TableCell>
-      <TableCell className="text-right tabular-nums max-md:hidden">
+      <TableCell className="text-right tabular-nums @max-3xl/main:hidden">
         {lecture.active_question_count}
         {hidden > 0 && (
           <span className="block text-caption text-muted-foreground">
@@ -121,16 +133,16 @@ function LectureRow({
           </span>
         )}
       </TableCell>
-      <TableCell className="text-right tabular-nums max-md:hidden">
+      <TableCell className="text-right tabular-nums @max-3xl/main:hidden">
         {lecture.total_attempts.toLocaleString("en-GB")}
       </TableCell>
-      <TableCell>
+      <TableCell className="pl-6">
         <AccuracyMeter fraction={lecture.avg_accuracy} />
       </TableCell>
-      <TableCell className="max-lg:hidden">
+      <TableCell className="@max-4xl/main:hidden">
         <AttentionCount count={attention} />
       </TableCell>
-      <TableCell className="w-6 pr-0">
+      <TableCell className="w-10 pr-4 sm:pr-5">
         <ChevronRightIcon
           aria-hidden
           className="ml-auto size-4 text-muted-foreground transition-transform group-hover/row:translate-x-0.5"
@@ -143,22 +155,23 @@ function LectureRow({
 function CourseRows({
   group,
   analytics,
-  first,
 }: {
   group: CourseGroup;
   analytics: Map<number, AnalyticsOut>;
-  first: boolean;
 }) {
   return (
     <TableBody>
-      <TableRow className="border-b-0 hover:bg-transparent">
+      <TableRow
+        id={courseAnchor(group.id)}
+        className="scroll-mt-20 border-b bg-muted/50 hover:bg-muted/50"
+      >
         <TableHead
           colSpan={6}
           scope="rowgroup"
-          className={cn("h-auto px-0 pb-1", first ? "pt-4" : "pt-8")}
+          className="h-auto px-4 py-2.5 whitespace-normal sm:px-5"
         >
-          <span className="flex flex-wrap items-baseline justify-between gap-x-6">
-            <span className="text-[1.0625rem] font-semibold tracking-tight text-foreground">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5">
+            <span className="text-sm font-semibold text-foreground">
               {group.name}
             </span>
             {group.term && (
@@ -227,12 +240,15 @@ function EmptyLectures() {
           </li>
         ))}
       </ol>
-      <ImportLectureDialog />
     </section>
   );
 }
 
-export async function LectureList() {
+/**
+ * The overview: key figures over every lecture, the topics students struggle
+ * with, and the lectures grouped by course.
+ */
+export async function Overview() {
   const result = await getLectures();
   if (!result.ok) {
     return (
@@ -249,88 +265,157 @@ export async function LectureList() {
   const analytics = await getAnalyticsByLecture(
     answered.map((lecture) => lecture.tum_stream_id),
   );
-  const attention: AttentionEntry[] = answered.flatMap((lecture) =>
+  const flagged: FlaggedQuestion[] = answered.flatMap((lecture) =>
     (analytics.get(lecture.tum_stream_id)?.needs_attention ?? []).map(
       (item) => ({ lecture, item }),
     ),
   );
+  const topics = groupByTopic(flagged);
   const processing = lectures.filter((lecture) =>
     isProcessing(lecture.status),
   ).length;
 
+  const courses = buildCourseNav(lectures).length;
+  const questions = lectures.reduce(
+    (sum, lecture) => sum + lecture.active_question_count,
+    0,
+  );
+  const hiddenQuestions = lectures.reduce(
+    (sum, lecture) =>
+      sum + lecture.question_count - lecture.active_question_count,
+    0,
+  );
+  const answers = lectures.reduce(
+    (sum, lecture) => sum + lecture.total_attempts,
+    0,
+  );
+  const accuracy = overallAccuracy(analytics.values());
+
   return (
-    <div className="flex flex-col gap-12">
-      <AttentionOverview
-        entries={attention}
-        answeredLectures={answered.length}
-      />
-      <section
-        aria-labelledby="lecture-list-heading"
-        className="flex flex-col gap-2"
+    <div className="flex flex-col gap-8">
+      <StatTiles
+        label="Key figures over all lectures"
+        className="grid-cols-2 @4xl/main:grid-cols-4"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h2
-            id="lecture-list-heading"
-            className="text-[1.0625rem] font-semibold tracking-tight"
-          >
-            By course
-          </h2>
-          {processing > 0 ? (
+        <StatTile
+          label="Lectures"
+          value={lectures.length}
+          detail={`In ${pluralize(courses, "course")}`}
+        />
+        <StatTile
+          label="Questions"
+          value={questions.toLocaleString("en-GB")}
+          detail={
+            hiddenQuestions > 0
+              ? `Plus ${hiddenQuestions} hidden from students`
+              : "All shown to students"
+          }
+        />
+        <StatTile
+          label="Answers"
+          value={answers.toLocaleString("en-GB")}
+          detail={
+            accuracy === null ? (
+              "No answers yet"
+            ) : (
+              <>
+                <AccuracyDot
+                  fraction={accuracy}
+                  className="mr-1.5 size-2 -translate-y-px align-middle"
+                />
+                <span className="font-medium text-foreground tabular-nums">
+                  {formatPercent(accuracy)}
+                </span>{" "}
+                answered correctly
+              </>
+            )
+          }
+        />
+        <StatTile
+          label="Topics to revisit"
+          tone="attention"
+          value={topics.length}
+          detail={
+            flagged.length > 0
+              ? `${pluralize(flagged.length, "question")} below ${formatPercent(NEEDS_ATTENTION_THRESHOLD)}`
+              : `No question below ${formatPercent(NEEDS_ATTENTION_THRESHOLD)}`
+          }
+        />
+      </StatTiles>
+
+      <StrugglingTopics groups={topics} answeredLectures={answered.length} />
+
+      <SectionCard
+        id="lectures"
+        title="Lectures by course"
+        description="Open a lecture to review its questions and answers."
+        aside={
+          processing > 0 ? (
             <AutoRefresh
               label={`${pluralize(processing, "lecture")} processing, updating automatically`}
             />
-          ) : (
-            <span className="text-caption text-muted-foreground">
-              {pluralize(lectures.length, "lecture")}
-            </span>
-          )}
-        </div>
+          ) : undefined
+        }
+      >
         <Table className="text-sm">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-0 text-caption font-normal text-muted-foreground">
-                Course and lecture
+              <TableHead className="pl-4 text-caption font-normal text-muted-foreground sm:pl-5">
+                Lecture
               </TableHead>
-              <TableHead className="w-24 text-right text-caption font-normal text-muted-foreground max-md:hidden">
+              <TableHead className="w-24 text-right text-caption font-normal text-muted-foreground @max-3xl/main:hidden">
                 Questions
               </TableHead>
-              <TableHead className="w-24 text-right text-caption font-normal text-muted-foreground max-md:hidden">
+              <TableHead className="w-24 text-right text-caption font-normal text-muted-foreground @max-3xl/main:hidden">
                 Answers
               </TableHead>
-              <TableHead className="w-32 text-caption font-normal text-muted-foreground">
+              <TableHead className="w-36 pl-6 text-caption font-normal text-muted-foreground">
                 Accuracy
               </TableHead>
-              <TableHead className="w-36 text-caption font-normal text-muted-foreground max-lg:hidden">
-                Below 45 %
+              <TableHead className="w-36 text-caption font-normal text-muted-foreground @max-4xl/main:hidden">
+                Below {formatPercent(NEEDS_ATTENTION_THRESHOLD)}
               </TableHead>
-              <TableHead className="w-6 pr-0">
+              <TableHead className="w-10 pr-4 sm:pr-5">
                 <span className="sr-only">Open</span>
               </TableHead>
             </TableRow>
           </TableHeader>
-          {groupByCourse(lectures).map((group, index) => (
-            <CourseRows
-              key={group.key}
-              group={group}
-              analytics={analytics}
-              first={index === 0}
-            />
+          {groupByCourse(lectures).map((group) => (
+            <CourseRows key={group.id} group={group} analytics={analytics} />
           ))}
         </Table>
-      </section>
+      </SectionCard>
     </div>
   );
 }
 
-export function LectureListSkeleton() {
+export function OverviewSkeleton() {
   return (
-    <div className="flex flex-col gap-12" aria-busy="true" aria-live="polite">
+    <div className="flex flex-col gap-8" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading lectures…</span>
+      <div className="grid grid-cols-2 gap-3 @4xl/main:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div
+            key={index}
+            className="flex flex-col gap-2 rounded-xl border bg-card px-4 pt-3.5 pb-4"
+          >
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-8 w-14" />
+            <Skeleton className="h-4 w-32 max-w-full" />
+          </div>
+        ))}
+      </div>
       {Array.from({ length: 2 }, (_, section) => (
-        <div key={section} className="flex flex-col gap-4">
-          <Skeleton className="h-6 w-56" />
+        <div key={section} className="flex flex-col rounded-xl border bg-card">
+          <div className="flex flex-col gap-2 border-b px-5 py-4">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-full max-w-md" />
+          </div>
           {Array.from({ length: 3 }, (_, row) => (
-            <div key={row} className="flex items-center gap-6 border-b py-3">
+            <div
+              key={row}
+              className="flex items-center gap-6 border-b px-5 py-4 last:border-0"
+            >
               <Skeleton className="h-5 w-12" />
               <Skeleton className="h-5 flex-1" />
               <Skeleton className="h-4 w-24" />

@@ -238,7 +238,7 @@ export function StruggleChart({
         {/* Weak zone and grid */}
         <div
           aria-hidden
-          className="absolute inset-x-0 bottom-0 bg-status-critical/[0.06]"
+          className="absolute inset-x-0 bottom-0 bg-accuracy-weak/[0.07]"
           style={{ height: `${THRESHOLD * 100}%` }}
         />
         {Y_TICKS.map((tick) => (
@@ -258,7 +258,7 @@ export function StruggleChart({
         ))}
         <div
           aria-hidden
-          className="absolute inset-x-0 border-t border-dashed border-status-critical"
+          className="absolute inset-x-0 border-t border-dashed border-accuracy-weak"
           style={{ top: `${(1 - THRESHOLD) * 100}%` }}
         >
           <span className="absolute top-0 right-full mr-2 -translate-y-1/2 text-xs font-semibold text-foreground tabular-nums">

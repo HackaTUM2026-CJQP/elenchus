@@ -3,12 +3,13 @@ import {
   StruggleChart,
   type ChartPoint,
 } from "@/components/analytics/struggle-chart";
+import { SectionCard } from "@/components/section-card";
 
 import { answeredCount } from "@/lib/accuracy";
 import type { LectureSummary, QuestionWithStats } from "@/lib/api-client";
 import { humanizeTopic } from "@/lib/format";
 
-/** Section around the chart: title, how to read it, and the legend. */
+/** Card around the chart: title, how to read it, and the legend. */
 export function StruggleChartCard({
   lecture,
   questions,
@@ -33,33 +34,21 @@ export function StruggleChartCard({
   );
 
   return (
-    <section
+    <SectionCard
       id="struggle-chart"
-      aria-labelledby="struggle-chart-heading"
-      className="flex scroll-mt-20 flex-col gap-5"
+      title="The lecture, question by question"
+      description="Each dot is a question at the moment the lecture explains it; the higher, the more students got it right. Larger dots have more answers. Select one to open it."
+      aside={<AccuracyLegend className="pt-0.5" />}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 border-b pb-3">
-        <div className="flex flex-col gap-1">
-          <h2
-            id="struggle-chart-heading"
-            className="text-[1.0625rem] font-semibold tracking-tight"
-          >
-            The lecture, question by question
-          </h2>
-          <p className="text-caption text-muted-foreground">
-            Each dot is a question at the moment the lecture explains it; the
-            higher, the more students got it right. Select one to open it.
+      <div className="px-4 pt-6 pb-5 sm:px-5">
+        {points.length === 0 ? (
+          <p className="py-6 text-sm text-muted-foreground">
+            The chart appears once the lecture has questions.
           </p>
-        </div>
-        <AccuracyLegend />
+        ) : (
+          <StruggleChart points={points} start={start} end={end} />
+        )}
       </div>
-      {points.length === 0 ? (
-        <p className="py-10 text-sm text-muted-foreground">
-          The chart appears once the lecture has questions.
-        </p>
-      ) : (
-        <StruggleChart points={points} start={start} end={end} />
-      )}
-    </section>
+    </SectionCard>
   );
 }

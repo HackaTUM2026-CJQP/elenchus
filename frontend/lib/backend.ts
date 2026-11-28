@@ -95,11 +95,17 @@ function readOptions() {
   return { signal: AbortSignal.timeout(READ_TIMEOUT_MS) };
 }
 
-export async function getLectures(): Promise<Result<LectureSummary[]>> {
+/**
+ * All lectures, deduplicated per request: the sidebar, the breadcrumb and the
+ * page share one call.
+ */
+export const getLectures = cache(async function getLectures(): Promise<
+  Result<LectureSummary[]>
+> {
   // Lecture data changes all the time: render at request time, never at build.
   await connection();
   return settle<LectureSummary[]>(api.lectures.listLectures(readOptions()));
-}
+});
 
 /**
  * Analytics of several lectures at once, for the overview. Lectures whose
@@ -145,7 +151,7 @@ export const getLectureDashboard = cache(async function getLectureDashboard(
 ): Promise<Result<LectureDashboard | null>> {
   await connection();
   const [lectures, questions, analytics] = await Promise.all([
-    settle<LectureSummary[]>(api.lectures.listLectures(readOptions())),
+    getLectures(),
     settle<QuestionWithStats[]>(
       api.questions.listLectureQuestions(
         { tum_stream_id: tumStreamId },

@@ -32,7 +32,7 @@ export function QuestionStatusBadges({
       {flags.is_verified_by_lecturer && (
         <Badge
           className={cn(
-            "h-6 bg-emerald-500/12 px-2 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200",
+            "h-6 bg-primary/10 px-2 text-primary-ink dark:bg-primary/20",
             className,
           )}
         >
@@ -43,7 +43,7 @@ export function QuestionStatusBadges({
       {flags.is_pinned_mandatory && (
         <Badge
           className={cn(
-            "h-6 bg-violet-500/12 px-2 text-violet-800 dark:bg-violet-400/15 dark:text-violet-200",
+            "h-6 bg-navy/8 px-2 text-navy dark:bg-white/10",
             className,
           )}
         >

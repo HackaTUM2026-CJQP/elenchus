@@ -1,16 +1,11 @@
-import Link from "next/link";
-
-import {
-  ArrowLeftIcon,
-  ExternalLinkIcon,
-  PlusIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { ExternalLinkIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LectureStatusBadge } from "@/components/lectures/lecture-status-badge";
 import { ProcessingProgress } from "@/components/lectures/processing-progress";
+import { UploadSlidesDialog } from "@/components/lectures/upload-slides-dialog";
 import { QuestionFormDialog } from "@/components/questions/question-form-dialog";
+import { PageHeader } from "@/components/section-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 
@@ -47,60 +42,51 @@ export function LectureHeader({ lecture }: { lecture: LectureSummary }) {
   const term = formatTerm(lecture.course);
 
   return (
-    <header className="flex flex-col gap-6">
-      <Link
-        href="/"
-        className="-ml-1 inline-flex w-fit items-center gap-1.5 rounded-md px-1 py-0.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-      >
-        <ArrowLeftIcon className="size-4" aria-hidden />
-        All lectures
-      </Link>
-
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-8">
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
-              <span className="font-medium">{lecture.course.name}</span>
-              {term && <span>{term}</span>}
-            </p>
-            <h1 className="text-2xl font-semibold tracking-tight text-balance break-words sm:text-[1.75rem] sm:leading-9">
-              {lecture.title}
-            </h1>
-          </div>
-          <p className="max-w-[70ch] text-sm text-muted-foreground">
-            {describeRecording(lecture)}
+    <header className="flex flex-col gap-5">
+      <PageHeader
+        context={
+          <p className="text-sm text-muted-foreground">
+            <span className="font-medium text-foreground/80">
+              {lecture.course.name}
+            </span>
+            {term && <>, {term}</>}
           </p>
-          {lecture.status !== "completed" && (
-            <LectureStatusBadge
-              status={lecture.status}
-              className="h-6 w-fit px-2"
+        }
+        title={lecture.title}
+        description={describeRecording(lecture)}
+        actions={
+          <>
+            <a
+              href={tumLiveUrl(lecture.course.slug, lecture.tum_stream_id)}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+            >
+              <ExternalLinkIcon data-icon="inline-start" aria-hidden />
+              Open in TUM Live
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+            <UploadSlidesDialog tumStreamId={lecture.tum_stream_id} />
+            <QuestionFormDialog
+              mode="create"
+              tumStreamId={lecture.tum_stream_id}
+              trigger={
+                <Button size="lg">
+                  <PlusIcon data-icon="inline-start" aria-hidden />
+                  Add question
+                </Button>
+              }
             />
-          )}
-        </div>
+          </>
+        }
+      />
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <a
-            href={tumLiveUrl(lecture.course.slug, lecture.tum_stream_id)}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
-          >
-            Open in TUM Live
-            <ExternalLinkIcon data-icon="inline-end" aria-hidden />
-            <span className="sr-only">(opens in a new tab)</span>
-          </a>
-          <QuestionFormDialog
-            mode="create"
-            tumStreamId={lecture.tum_stream_id}
-            trigger={
-              <Button size="lg">
-                <PlusIcon data-icon="inline-start" aria-hidden />
-                Add question
-              </Button>
-            }
-          />
-        </div>
-      </div>
+      {lecture.status !== "completed" && (
+        <LectureStatusBadge
+          status={lecture.status}
+          className="-mt-1 h-6 w-fit px-2"
+        />
+      )}
 
       {lecture.status === "failed" && (
         <Alert variant="destructive">
