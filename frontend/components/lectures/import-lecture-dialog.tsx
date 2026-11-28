@@ -1,11 +1,24 @@
 "use client";
 
-import { startTransition, useActionState, useId, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import Link from "next/link";
 
-import { FileUpIcon, Loader2Icon, PlusIcon } from "lucide-react";
+import {
+  FileUpIcon,
+  Loader2Icon,
+  PlusIcon,
+  ToggleLeftIcon,
+  ToggleRightIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -20,11 +33,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { importLecture, type ImportLectureState } from "@/lib/actions/lectures";
+import { courseSettingsHref } from "@/lib/course-nav";
 import { parseTumLiveUrl, TUM_LIVE_URL_HINT } from "@/lib/tum-live";
+import { cn } from "@/lib/utils";
 
 const INITIAL_STATE: ImportLectureState = { status: "idle" };
 
 function announce(state: Extract<ImportLectureState, { status: "success" }>) {
+  if (state.enabledCourse) {
+    toast.success(`Quizzes turned on for ${state.enabledCourse}`, {
+      description: "You can turn them off again under Courses.",
+    });
+  }
   if (state.lectureStatus === "failed") {
     toast.error("TUM Live recording could not be processed", {
       description: "The lecture's page shows the reason.",
@@ -45,6 +65,7 @@ export function ImportLectureDialog() {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [showError, setShowError] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const urlId = useId();
   const urlHintId = useId();
   const errorId = useId();
@@ -71,6 +92,20 @@ export function ImportLectureDialog() {
 
   const error =
     showError && !pending && state.status === "error" ? state.message : null;
+  const notEnabled =
+    showError && state.status === "course_not_enabled" ? state : null;
+
+  /** The lecturer agreed to process the course: turn it on, then import. */
+  function enableAndImport() {
+    const form = formRef.current;
+    if (!form) {
+      return;
+    }
+    const formData = new FormData(form);
+    formData.set("enable_course", "1");
+    setShowError(true);
+    startTransition(() => formAction(formData));
+  }
 
   return (
     <Dialog
@@ -89,8 +124,9 @@ export function ImportLectureDialog() {
       <DialogContent className="gap-0 p-0 sm:max-w-lg">
         <form
           key={formKey}
+          ref={formRef}
           className="flex flex-col"
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error || notEnabled ? errorId : undefined}
           onSubmit={(event) => {
             // Submitting manually keeps the inputs filled if the import fails.
             event.preventDefault();
@@ -125,6 +161,8 @@ export function ImportLectureDialog() {
                 aria-invalid={error ? true : undefined}
                 disabled={pending}
                 className="h-9"
+                // An answer about another link would be misleading.
+                onChange={() => setShowError(false)}
               />
               <p id={urlHintId} className="text-caption text-muted-foreground">
                 A recording link from live.rbg.tum.de or tum.live.
@@ -139,6 +177,63 @@ export function ImportLectureDialog() {
               >
                 {error}
               </p>
+            )}
+
+            {notEnabled && (
+              <div
+                id={errorId}
+                role="alert"
+                className="flex flex-col gap-3 rounded-lg border bg-muted/50 p-3"
+              >
+                <div className="flex gap-2.5">
+                  <ToggleLeftIcon
+                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <div className="flex flex-col gap-1">
+                    <p className="text-sm font-medium">{notEnabled.message}</p>
+                    <p className="text-caption text-muted-foreground">
+                      {notEnabled.course
+                        ? "Turning them on means you agree that the course's recordings are transcribed and processed by AI. You can turn them off again under Courses."
+                        : "Turn them on under Courses, then import the lecture again."}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 pl-6.5">
+                  {notEnabled.course && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={pending}
+                      onClick={enableAndImport}
+                    >
+                      {pending ? (
+                        <Loader2Icon
+                          data-icon="inline-start"
+                          className="animate-spin"
+                          aria-hidden
+                        />
+                      ) : (
+                        <ToggleRightIcon data-icon="inline-start" aria-hidden />
+                      )}
+                      Turn on quizzes and import
+                    </Button>
+                  )}
+                  <Link
+                    href={
+                      notEnabled.course
+                        ? courseSettingsHref(notEnabled.course.id)
+                        : "/courses"
+                    }
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "sm" }),
+                    )}
+                  >
+                    Open courses
+                  </Link>
+                </div>
+              </div>
             )}
           </div>
 

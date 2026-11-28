@@ -1,4 +1,11 @@
-import { ExternalLinkIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import Link from "next/link";
+
+import {
+  ExternalLinkIcon,
+  PlusIcon,
+  ToggleLeftIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LectureStatusBadge } from "@/components/lectures/lecture-status-badge";
@@ -9,6 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 
 import type { LectureSummary } from "@/lib/api-client";
+import { courseSettingsHref } from "@/lib/course-nav";
 import { formatTerm, tumLiveUrl } from "@/lib/format";
 import { isProcessing } from "@/lib/lecture-status";
 import { cn } from "@/lib/utils";
@@ -72,6 +80,19 @@ export function LectureHeader({ lecture }: { lecture: LectureSummary }) {
           </>
         }
       />
+
+      {!lecture.course.allowed_for_processing && (
+        <Alert role="status">
+          <ToggleLeftIcon aria-hidden />
+          <AlertTitle>Quizzes are off for this course</AlertTitle>
+          <AlertDescription>
+            Students don&apos;t see this lecture&apos;s questions.{" "}
+            <Link href={courseSettingsHref(lecture.course.id)}>
+              Turn quizzes on
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {lecture.status !== "completed" && (
         <LectureStatusBadge

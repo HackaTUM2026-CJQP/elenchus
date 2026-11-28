@@ -8,6 +8,7 @@ import { backendBaseUrl } from "@/hey-api";
 import {
   ApiClient,
   type AnalyticsOut,
+  type CourseOverview,
   type LectureSummary,
   type QuestionWithStats,
 } from "@/lib/api-client";
@@ -106,6 +107,18 @@ export const getLectures = cache(async function getLectures(): Promise<
   // Lecture data changes all the time: render at request time, never at build.
   await connection();
   return settle<LectureSummary[]>(api.lectures.listLectures(readOptions()));
+});
+
+/**
+ * Every known course with its quiz switch, including courses without lectures
+ * (a course appears once anyone tries to import one of its recordings).
+ * Enabled courses come first, then by name.
+ */
+export const getCourses = cache(async function getCourses(): Promise<
+  Result<CourseOverview[]>
+> {
+  await connection();
+  return settle<CourseOverview[]>(api.courses.listCourses(readOptions()));
 });
 
 /**

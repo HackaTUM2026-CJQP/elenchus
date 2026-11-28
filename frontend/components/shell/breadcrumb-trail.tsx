@@ -15,8 +15,8 @@ import {
 import { lectureIdFromPath, type NavCourse } from "@/lib/course-nav";
 
 /**
- * Where you are: "Needs attention" on the home page, course / lecture on a
- * lecture page, and a way home everywhere else.
+ * Where you are: "Needs attention" on the home page, "Courses" on the courses
+ * page, course / lecture on a lecture page, and a way home everywhere else.
  */
 export function BreadcrumbTrail({ courses }: { courses: NavCourse[] }) {
   const pathname = usePathname();
@@ -47,6 +47,10 @@ export function BreadcrumbTrail({ courses }: { courses: NavCourse[] }) {
               </BreadcrumbPage>
             </BreadcrumbItem>
           </>
+        ) : pathname === "/courses" ? (
+          <BreadcrumbItem>
+            <BreadcrumbPage>Courses</BreadcrumbPage>
+          </BreadcrumbItem>
         ) : (
           <BreadcrumbItem>
             {pathname === "/" ? (
