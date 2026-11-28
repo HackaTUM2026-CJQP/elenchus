@@ -121,7 +121,7 @@ export function QuizOverlay({
   }
 
   return (
-    <div className="pointer-events-auto absolute inset-0 flex overflow-y-auto bg-black/55 p-2 backdrop-blur-[2px] @md:p-4">
+    <div className="pointer-events-auto absolute inset-0 flex overflow-y-auto bg-black/55 p-2 backdrop-blur-xs backdrop-brightness-50 @md:p-4">
       <div
         ref={dialogRef}
         role="dialog"
