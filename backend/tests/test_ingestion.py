@@ -19,7 +19,11 @@ from app.services.media_mock import MockMediaSource
 from app.services.timeline import Silence
 from app.services.tum_live import LectureRef, WatchMetadata
 from tests.helpers import (
-    SILENCES_75078,
+    ITP_COURSE_ID,
+    ITP_COURSE_NAME,
+    ITP_ERRORS_HLS_SEC,
+    ITP_SLUG,
+    SILENCES_54307,
     FailingMediaSource,
     FakeTumLive,
     RecordingTranscriber,
@@ -31,11 +35,11 @@ from tests.helpers import (
     playlist_url,
     stored_text,
     wait_until_idle,
-    watch_75078,
-    watch_76593,
+    watch_54307,
+    watch_55140,
 )
 
-URL_76593 = "https://live.rbg.tum.de/w/950942542/76593"
+URL_55140 = "https://live.rbg.tum.de/w/WiSe24ItP/55140"
 
 
 @pytest.fixture
@@ -53,8 +57,8 @@ def ai() -> SpyAI:
 
 
 @pytest.fixture
-def tum_76593(fake_tum_live: FakeTumLive) -> FakeTumLive:
-    fake_tum_live.add_watch("950942542", 76593, watch_76593())
+def tum_55140(fake_tum_live: FakeTumLive) -> FakeTumLive:
+    fake_tum_live.add_watch(ITP_SLUG, 55140, watch_55140())
     return fake_tum_live
 
 
@@ -65,7 +69,7 @@ class UrlQuotingMediaSource(MockMediaSource):
         raise MediaError(f"{playlist_url}: Server returned 403 Forbidden")
 
 
-def quiz_data(client: TestClient, stream: int = 76593) -> dict[str, Any]:
+def quiz_data(client: TestClient, stream: int = 55140) -> dict[str, Any]:
     response = client.get(f"/api/lectures/{stream}/quiz-data")
     assert response.status_code == 200, response.text
     return response.json()
@@ -75,14 +79,14 @@ class TestStateTransitions:
     def test_chunk_one_is_finished_first_then_the_lecture_completes(
         self,
         client: TestClient,
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         transcriber: RecordingTranscriber,
         db: Connection[DictRow],
     ) -> None:
-        response = client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        response = client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         assert response.status_code == 202, response.text
         body = response.json()
-        assert body["tum_stream_id"] == 76593
+        assert body["tum_stream_id"] == 55140
         assert body["status"] == "pending"
         assert body["already_known"] is False
         assert body["processed_until_sec"] == 0
@@ -110,7 +114,7 @@ class TestStateTransitions:
         assert data["processed_until_sec"] == 5787
         assert (data["speech_start_sec"], data["speech_end_sec"]) == (1535, 5787)
         assert data["duration_sec"] == 7799
-        assert data["title"] == "Lecture: Nov 24, 2026"
+        assert data["title"] == "W10U05 Regular expressions"
         slots = [slot["timestamp_sec"] for slot in data["break_slots"]]
         assert slots == sorted(slots) and len(slots) >= 5
         assert all(1535 + 90 < t <= 5787 for t in slots)
@@ -122,7 +126,7 @@ class TestStateTransitions:
         assert all(1535 <= t <= 5787 for t in answers)
         assert all(q["source"] == "ai" for q in data["questions"])
 
-        lecture = lecture_row(76593)
+        lecture = lecture_row(55140)
         assert lecture is not None
         assert lecture["silences_json"][0] == {"start": 0.0, "end": 1535.0}
         segments = count(
@@ -134,15 +138,15 @@ class TestStateTransitions:
         course = db.execute("SELECT * FROM courses").fetchone()
         assert course is not None
         assert (course["tum_course_id"], course["slug"], course["name"]) == (
-            2469,
-            "950942542",
-            "Introduction to Deep Learning (IN2346)",
+            ITP_COURSE_ID,
+            ITP_SLUG,
+            ITP_COURSE_NAME,
         )
 
     def test_ai_failure_marks_the_lecture_failed_and_a_retry_resumes(
         self,
         client: TestClient,
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         transcriber: RecordingTranscriber,
         ai: SpyAI,
         db: Connection[DictRow],
@@ -150,7 +154,7 @@ class TestStateTransitions:
         ai.fail_plan_at_sec = 3035
         assert (
             client.post(
-                "/api/lectures/ingest", json={"lecture_url": URL_76593}
+                "/api/lectures/ingest", json={"lecture_url": URL_55140}
             ).status_code
             == 202
         )
@@ -175,7 +179,7 @@ class TestStateTransitions:
         assert stored > 0
 
         ai.fail_plan_at_sec = None
-        retry = client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        retry = client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         assert retry.status_code == 202
         assert retry.json()["already_known"] is True
         wait_until_idle()
@@ -186,12 +190,12 @@ class TestStateTransitions:
         assert [c.chunk_start_sec for c in ai.plan_contexts] == [1535, 3035, 3035, 4535]
 
     def test_media_failure_in_chunk_one(
-        self, client: TestClient, tum_76593: FakeTumLive
+        self, client: TestClient, tum_55140: FakeTumLive
     ) -> None:
         providers.override_providers(media_source=FailingMediaSource())
         assert (
             client.post(
-                "/api/lectures/ingest", json={"lecture_url": URL_76593}
+                "/api/lectures/ingest", json={"lecture_url": URL_55140}
             ).status_code
             == 202
         )
@@ -205,7 +209,7 @@ class TestStateTransitions:
     def test_recording_removed_after_import(
         self,
         client: TestClient,
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # TUM Live stops offering views between the import and the processing.
@@ -216,11 +220,11 @@ class TestStateTransitions:
             nonlocal calls
             calls += 1
             if calls == 2:
-                tum_76593.add_watch("950942542", 76593, watch_76593(views=()))
+                tum_55140.add_watch(ITP_SLUG, 55140, watch_55140(views=()))
             return original(ref)
 
         monkeypatch.setattr(tum_live, "fetch_watch_metadata", fetch)
-        client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         wait_until_idle()
         data = quiz_data(client)
         assert data["status"] == "failed"
@@ -229,7 +233,7 @@ class TestStateTransitions:
     def test_signed_playlist_urls_are_never_stored_or_logged(
         self,
         client: TestClient,
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         db: Connection[DictRow],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -238,7 +242,7 @@ class TestStateTransitions:
         caplog.set_level(logging.DEBUG)
         assert (
             client.post(
-                "/api/lectures/ingest", json={"lecture_url": URL_76593}
+                "/api/lectures/ingest", json={"lecture_url": URL_55140}
             ).status_code
             == 202
         )
@@ -247,33 +251,33 @@ class TestStateTransitions:
         data = quiz_data(client)
         assert data["status"] == "failed"
         assert (
-            "https://edge.live.rbg.tum.de/vod/950942542/76593/" in data["error_message"]
+            "https://edge.live.rbg.tum.de/vod/WiSe24ItP/55140/" in data["error_message"]
         )
         assert "?<redacted>" in data["error_message"]
         for leaked in ("signed-test-token", "jwt="):
             assert leaked not in data["error_message"]
             assert leaked not in stored_text(db)
             assert leaked not in caplog.text
-        assert "Stream 76593" in caplog.text  # the failure itself was logged
+        assert "Stream 55140" in caplog.text  # the failure itself was logged
 
     def test_unfinished_lectures_resume_on_start(
         self,
         db: Connection[DictRow],
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         transcriber: RecordingTranscriber,
     ) -> None:
         ingestion.stop()
         insert_lecture(
             db,
-            76593,
-            slug="950942542",
+            55140,
+            slug=ITP_SLUG,
             status="processing_first_chunk",
             duration_sec=7799,
             speech=(1535, 5787),
         )
         ingestion.start()
         wait_until_idle()
-        lecture = lecture_row(76593)
+        lecture = lecture_row(55140)
         assert lecture is not None and lecture["status"] == "completed"
         assert transcriber.chunk_starts == [1535, 3035, 4535]
 
@@ -282,19 +286,19 @@ class TestIngestRequests:
     def test_known_lecture_is_returned_and_never_processed_again(
         self,
         client: TestClient,
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         transcriber: RecordingTranscriber,
     ) -> None:
-        first = client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        first = client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         wait_until_idle()
         again = client.post(
             "/api/lectures/ingest",
-            json={"course_slug": "950942542", "tum_stream_id": 76593},
+            json={"course_slug": ITP_SLUG, "tum_stream_id": 55140},
         )
         assert again.status_code == 200
         assert again.json() == {
             "lecture_id": first.json()["lecture_id"],
-            "tum_stream_id": 76593,
+            "tum_stream_id": 55140,
             "status": "completed",
             "processed_until_sec": 5787,
             "already_known": True,
@@ -308,33 +312,33 @@ class TestIngestRequests:
         fake_tum_live: FakeTumLive,
         transcriber: RecordingTranscriber,
     ) -> None:
-        fake_tum_live.add_watch("ilab_info", 75078, watch_75078())
+        fake_tum_live.add_watch(ITP_SLUG, 54307, watch_54307())
         fake_tum_live.add_playlists(
-            hls_playlists(playlist_url("ilab_info", 75078, "COMBINED"), 7799.23)
+            hls_playlists(playlist_url(ITP_SLUG, 54307, "COMBINED"), ITP_ERRORS_HLS_SEC)
         )
         response = client.post(
             "/api/lectures/ingest",
             json={
-                "course_slug": "ilab_info",
-                "tum_stream_id": 75078,
+                "course_slug": ITP_SLUG,
+                "tum_stream_id": 54307,
                 "title": "Ignored: TUM Live has a title",
-                "duration_sec": 7000,
-                "silences": SILENCES_75078,
+                "duration_sec": 2000,
+                "silences": SILENCES_54307,
             },
         )
         assert response.status_code == 202
-        lecture = lecture_row(75078)
+        lecture = lecture_row(54307)
         assert lecture is not None
-        assert lecture["title"] == "Info Event"
+        assert lecture["title"] == "W06U04 Error handling"
         wait_until_idle()
 
-        data = quiz_data(client, 75078)
+        data = quiz_data(client, 54307)
         assert data["status"] == "completed"
-        # The client's 7000 s was only a fallback: the backend measured the
-        # recording from its own playlist request.
-        assert data["duration_sec"] == 7799
-        assert (data["speech_start_sec"], data["speech_end_sec"]) == (908, 4503)
-        assert transcriber.chunk_starts == [908, 2408, 3908]
+        # The client's 2000 s was only a fallback: the backend measured the
+        # recording from its own playlist request. The unit has no dead air.
+        assert data["duration_sec"] == 2628
+        assert (data["speech_start_sec"], data["speech_end_sec"]) == (0, 2628)
+        assert transcriber.chunk_starts == [0, 1500]
 
     def test_private_recording_is_stored_as_failed_without_a_job(
         self,
@@ -342,10 +346,10 @@ class TestIngestRequests:
         fake_tum_live: FakeTumLive,
         transcriber: RecordingTranscriber,
     ) -> None:
-        fake_tum_live.add_watch("950942542", 76593, {}, status=403)
+        fake_tum_live.add_watch(ITP_SLUG, 55140, {}, status=403)
         response = client.post(
             "/api/lectures/ingest",
-            json={"lecture_url": URL_76593, "title": "Lecture title from the page"},
+            json={"lecture_url": URL_55140, "title": "Lecture title from the page"},
         )
         assert response.status_code == 200
         body = response.json()
@@ -357,8 +361,8 @@ class TestIngestRequests:
         assert data["title"] == "Lecture title from the page"
 
         # Once public, a new ingest call retries it.
-        fake_tum_live.add_watch("950942542", 76593, watch_76593())
-        retry = client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        fake_tum_live.add_watch(ITP_SLUG, 55140, watch_55140())
+        retry = client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         assert retry.status_code == 202
         assert retry.json()["already_known"] is True
         wait_until_idle()
@@ -367,8 +371,8 @@ class TestIngestRequests:
     def test_private_flag_in_the_watch_response(
         self, client: TestClient, fake_tum_live: FakeTumLive
     ) -> None:
-        fake_tum_live.add_watch("950942542", 76593, watch_76593(is_private=True))
-        response = client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        fake_tum_live.add_watch(ITP_SLUG, 55140, watch_55140(is_private=True))
+        response = client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         assert response.status_code == 200
         assert response.json()["status"] == "failed"
         assert "private" in quiz_data(client)["error_message"]
@@ -382,7 +386,8 @@ class TestIngestRequests:
         assert response.status_code == 404
         assert "has no recording nope/999" in response.json()["detail"]
         assert count(db, "SELECT count(*) FROM lectures") == 0
-        assert count(db, "SELECT count(*) FROM courses") == 0
+        # Only the approved course's row, which every test starts with.
+        assert count(db, "SELECT count(*) FROM courses") == 1
 
     @pytest.mark.parametrize(
         "answer",
@@ -396,33 +401,33 @@ class TestIngestRequests:
         answer: dict[str, Any],
     ) -> None:
         fake_tum_live.add_watch(
-            "950942542",
-            76593,
+            ITP_SLUG,
+            55140,
             {},
             status=answer.get("status", 200),
             error=answer.get("error"),
         )
-        response = client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        response = client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         assert response.status_code == 502
         assert count(db, "SELECT count(*) FROM lectures") == 0
 
     @pytest.mark.parametrize(
         "body",
         [
-            {"lecture_url": URL_76593, "playlistUrl": "https://edge/x.m3u8?jwt=secret"},
-            {"lecture_url": URL_76593, "cookies": "session=abc"},
+            {"lecture_url": URL_55140, "playlistUrl": "https://edge/x.m3u8?jwt=secret"},
+            {"lecture_url": URL_55140, "cookies": "session=abc"},
             {
-                "lecture_url": URL_76593,
-                "course_slug": "950942542",
-                "tum_stream_id": 76593,
+                "lecture_url": URL_55140,
+                "course_slug": ITP_SLUG,
+                "tum_stream_id": 55140,
             },
-            {"course_slug": "950942542"},
-            {"tum_stream_id": 76593},
+            {"course_slug": ITP_SLUG},
+            {"tum_stream_id": 55140},
             {},
             {"course_slug": "../etc", "tum_stream_id": 1},
-            {"course_slug": "950942542", "tum_stream_id": 0},
-            {"course_slug": "950942542", "tum_stream_id": 2**53},
-            {"lecture_url": URL_76593, "silences": [{"start": 10, "end": 5}]},
+            {"course_slug": ITP_SLUG, "tum_stream_id": 0},
+            {"course_slug": ITP_SLUG, "tum_stream_id": 2**53},
+            {"lecture_url": URL_55140, "silences": [{"start": 10, "end": 5}]},
         ],
     )
     def test_invalid_requests_are_422(
@@ -433,7 +438,7 @@ class TestIngestRequests:
 
     @pytest.mark.parametrize(
         "url",
-        ["https://evil.example.com/w/950942542/76593", "https://live.rbg.tum.de/w/x"],
+        ["https://evil.example.com/w/WiSe24ItP/55140", "https://live.rbg.tum.de/w/x"],
     )
     def test_non_tum_live_urls_are_400(
         self, client: TestClient, fake_tum_live: FakeTumLive, url: str
@@ -444,25 +449,25 @@ class TestIngestRequests:
         assert fake_tum_live.requests == []
 
     def test_wrong_course_slug_for_a_known_lecture_is_404(
-        self, client: TestClient, tum_76593: FakeTumLive
+        self, client: TestClient, tum_55140: FakeTumLive
     ) -> None:
-        client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         wait_until_idle()
         response = client.post(
             "/api/lectures/ingest",
-            json={"course_slug": "other", "tum_stream_id": 76593},
+            json={"course_slug": "other", "tum_stream_id": 55140},
         )
         assert response.status_code == 404
 
     def test_lecture_list_shows_the_import(
-        self, client: TestClient, tum_76593: FakeTumLive
+        self, client: TestClient, tum_55140: FakeTumLive
     ) -> None:
-        client.post("/api/lectures/ingest", json={"lecture_url": URL_76593})
+        client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
         wait_until_idle()
         (lecture,) = client.get("/api/lectures").json()
-        assert lecture["tum_stream_id"] == 76593
-        assert lecture["lecture_url"] == URL_76593
-        assert lecture["course"]["slug"] == "950942542"
+        assert lecture["tum_stream_id"] == 55140
+        assert lecture["lecture_url"] == URL_55140
+        assert lecture["course"]["slug"] == ITP_SLUG
         assert lecture["status"] == "completed"
         assert lecture["question_count"] == lecture["active_question_count"] > 0
         assert lecture["total_attempts"] == 0 and lecture["avg_accuracy"] is None
@@ -472,7 +477,7 @@ class TestDuplicateJobs:
     def test_concurrent_ingest_calls_start_exactly_one_job(
         self,
         db: Connection[DictRow],
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         transcriber: RecordingTranscriber,
     ) -> None:
         transcriber.delay_sec = 0.2
@@ -485,7 +490,7 @@ class TestDuplicateJobs:
         def call() -> None:
             barrier.wait()
             try:
-                outcome = ingestion.ingest(LectureRef("950942542", 76593))
+                outcome = ingestion.ingest(LectureRef(ITP_SLUG, 55140))
             except BaseException as error:  # noqa: BLE001 - reported below
                 with lock:
                     errors.append(error)
@@ -515,13 +520,13 @@ class TestDuplicateJobs:
     def test_resubmitting_a_running_lecture_does_not_duplicate_work(
         self,
         db: Connection[DictRow],
-        tum_76593: FakeTumLive,
+        tum_55140: FakeTumLive,
         transcriber: RecordingTranscriber,
     ) -> None:
         transcriber.delay_sec = 0.2
-        outcome = ingestion.ingest(LectureRef("950942542", 76593))
+        outcome = ingestion.ingest(LectureRef(ITP_SLUG, 55140))
         assert outcome.started
-        assert ingestion.is_active(76593)
+        assert ingestion.is_active(55140)
         # Startup resumption racing with the running job.
         assert ingestion.resume_unfinished_lectures() == 1
         wait_until_idle()
@@ -538,22 +543,24 @@ class TestDuplicateJobs:
     def test_ingest_hints_are_used_when_tum_live_has_no_metadata(
         self, db: Connection[DictRow], fake_tum_live: FakeTumLive
     ) -> None:
-        fake_tum_live.add_watch("ilab_info", 75078, {}, status=401)
+        fake_tum_live.add_watch(ITP_SLUG, 54307, {}, status=401)
         outcome = ingestion.ingest(
-            LectureRef("ilab_info", 75078),
+            LectureRef(ITP_SLUG, 54307),
             IngestHints(
-                title="Info Event", duration_sec=7799, silences=(Silence(0, 908),)
+                title="W06U04 Error handling",
+                duration_sec=2628,
+                silences=(Silence(0, 263),),
             ),
         )
         assert outcome.status == "failed" and not outcome.started
-        lecture = lecture_row(75078)
+        lecture = lecture_row(54307)
         assert lecture is not None
         assert (
             lecture["title"],
             lecture["duration_sec"],
             lecture["speech_start_sec"],
         ) == (
-            "Info Event",
-            7799,
-            908,
+            "W06U04 Error handling",
+            2628,
+            263,
         )

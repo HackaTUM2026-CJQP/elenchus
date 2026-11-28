@@ -100,6 +100,10 @@ class Course(Base):
     name: Mapped[str] = mapped_column(sa.String)
     year: Mapped[int | None]
     term: Mapped[str | None] = mapped_column(sa.String(16))
+    # True only once the course's lecturer has agreed that we transcribe and
+    # process its recordings. Nothing of a course without it is downloaded,
+    # transcribed, sent to the AI or shown to students.
+    allowed_for_processing: Mapped[bool] = mapped_column(server_default=sa.false())
     created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
 
     lectures: Mapped[list[Lecture]] = relationship(

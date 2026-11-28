@@ -4,8 +4,9 @@ The suite runs against the test database (`TEST_DATABASE_URL`, default: the
 configured `DATABASE_URL` with `_test` appended to the database name, so
 `reply_challenge_test`). The session builds a fresh schema there with
 Alembic (`upgrade head`), and every test that uses the database starts from
-empty tables. `MOCK_AWS=true` is forced, so nothing calls AWS, and TUM Live
-is replaced by `FakeTumLive`: no test touches the network.
+empty tables, except for the approved course's row (see
+`approve_itp_course`). `MOCK_AWS=true` is forced, so nothing calls AWS, and
+TUM Live is replaced by `FakeTumLive`: no test touches the network.
 
 Both environment variables are set before `app` is imported, because the
 settings and the connection pool are created at import time.
@@ -63,7 +64,7 @@ from app.config import settings
 from app.db import pool
 from app.main import app
 from app.services import ingestion, providers, tum_live
-from tests.helpers import TABLES, FakeTumLive
+from tests.helpers import TABLES, FakeTumLive, approve_itp_course
 
 IDLE_TIMEOUT_SEC = 60
 
@@ -100,13 +101,15 @@ def database() -> Iterator[None]:
 
 @pytest.fixture
 def db(database: None) -> Iterator[Connection[DictRow]]:
-    """A connection to the emptied test database. Background ingestion is
-    running during the test and drained afterwards."""
+    """A connection to the emptied test database (with the approved course
+    restored). Background ingestion is running during the test and drained
+    afterwards."""
     truncate = sql.SQL("TRUNCATE {} RESTART IDENTITY CASCADE").format(
         sql.SQL(", ").join(map(sql.Identifier, TABLES))
     )
     with pool.connection() as conn:
         conn.execute(truncate)
+        approve_itp_course(conn)
         ingestion.start()
         try:
             yield conn

@@ -19,7 +19,7 @@ from app.services.timeline import (
     trim_dead_air,
 )
 from app.services.transcription.base import TranscriptSegment
-from tests.helpers import SILENCES_75078, SILENCES_76593
+from tests.helpers import SILENCES_54307, SYNTHETIC_SILENCES
 
 CHUNKS = {"first_chunk_sec": 1500, "chunk_sec": 1500, "max_chunk_sec": 1800}
 
@@ -29,11 +29,14 @@ def silences(items: list[dict[str, float]]) -> list[Silence]:
 
 
 class TestTrimDeadAir:
-    def test_intro_to_deep_learning_keeps_the_lecture_only(self) -> None:
-        assert trim_dead_air(7799, silences(SILENCES_76593)) == SpeechBounds(1535, 5787)
+    def test_dead_air_before_and_after_the_lecture_is_cut(self) -> None:
+        assert trim_dead_air(7799, silences(SYNTHETIC_SILENCES)) == SpeechBounds(
+            1535, 5787
+        )
 
-    def test_ilab_info_event(self) -> None:
-        assert trim_dead_air(7799, silences(SILENCES_75078)) == SpeechBounds(908, 4503)
+    def test_a_recorded_unit_without_dead_air_is_all_speech(self) -> None:
+        # "W06U04 Error handling": its pauses are inside the lecture.
+        assert trim_dead_air(2628.2, silences(SILENCES_54307)) == SpeechBounds(0, 2628)
 
     def test_without_silences_everything_is_speech(self) -> None:
         assert trim_dead_air(3600, []) == SpeechBounds(0, 3600)
@@ -57,7 +60,10 @@ class TestTrimDeadAir:
 
     def test_cut_offsets_narrow_the_range(self) -> None:
         bounds = trim_dead_air(
-            7799, silences(SILENCES_76593), start_offset_sec=1600, end_offset_sec=5000
+            7799,
+            silences(SYNTHETIC_SILENCES),
+            start_offset_sec=1600,
+            end_offset_sec=5000,
         )
         assert bounds == SpeechBounds(1600, 5000)
 
@@ -66,12 +72,12 @@ class TestTrimDeadAir:
         assert bounds.duration_sec == 0
 
     def test_unordered_silences(self) -> None:
-        shuffled = list(reversed(silences(SILENCES_76593)))
+        shuffled = list(reversed(silences(SYNTHETIC_SILENCES)))
         assert trim_dead_air(7799, shuffled) == SpeechBounds(1535, 5787)
 
 
 class TestPlanChunks:
-    def test_lecture_76593_is_processed_in_three_chunks_first_one_first(self) -> None:
+    def test_a_long_lecture_is_processed_in_three_chunks_first_one_first(self) -> None:
         chunks = plan_chunks(SpeechBounds(1535, 5787), **CHUNKS)
         assert chunks == [
             Chunk(1535, 3035, is_first=True, is_last=False),
@@ -128,17 +134,19 @@ def test_question_budget(duration: float, expected: tuple[int, int]) -> None:
 
 
 def test_clip_silences_cuts_to_the_chunk() -> None:
-    clipped = clip_silences(silences(SILENCES_76593), 1535, 3035)
+    clipped = clip_silences(silences(SYNTHETIC_SILENCES), 1535, 3035)
     assert clipped == [Silence(2207, 2244)]
-    assert clip_silences(silences(SILENCES_76593), 4535, 5787) == [Silence(4839, 4869)]
+    assert clip_silences(silences(SYNTHETIC_SILENCES), 4535, 5787) == [
+        Silence(4839, 4869)
+    ]
 
 
 def segments() -> list[TranscriptSegment]:
     return [
-        TranscriptSegment(100.0, 104.0, "The sigmoid squashes the score."),
-        TranscriptSegment(104.2, 109.0, "It maps every real number"),
-        TranscriptSegment(108.8, 112.0, "into the interval from zero to one."),
-        TranscriptSegment(300.0, 306.0, "Now we look at the softmax!"),
+        TranscriptSegment(100.0, 104.0, "A checked exception must be handled."),
+        TranscriptSegment(104.2, 109.0, "It is either caught right here"),
+        TranscriptSegment(108.8, 112.0, "or declared in the method signature."),
+        TranscriptSegment(300.0, 306.0, "Now we look at the finally block!"),
         TranscriptSegment(500.0, 505.0, "and then we continue with"),
     ]
 
@@ -158,11 +166,11 @@ class TestBreakSlots:
         assert all(not 108 < b.time_sec < 110 for b in boundaries)
 
     def test_a_sentence_cut_by_the_chunk_end_is_no_boundary(self) -> None:
-        # Live 76593: chunk 1's audio ended in "... we're just going to
-        # assume." and chunk 2 began with "that the correct class ...".
+        # A chunk's audio can stop mid-sentence: here at "... we just catch
+        # it." while the next chunk goes on with "and log the message".
         cut = [
-            TranscriptSegment(3015.9, 3025.7, "Let us analyze the hinge loss."),
-            TranscriptSegment(3026.3, 3034.8, "We're just going to assume."),
+            TranscriptSegment(3015.9, 3025.7, "Let us look at the catch block."),
+            TranscriptSegment(3026.3, 3034.8, "We just catch it."),
         ]
         open_end = pause_boundaries(cut, [], 1535, 3035, continues_after_end=True)
         assert [round(b.time_sec, 1) for b in open_end] == [3026.0]
@@ -184,7 +192,7 @@ class TestBreakSlots:
         # A silence is the fallback where no sentence ends nearby.
         assert snap_to_boundary(150, [boundaries[0], boundaries[2]]).kind == "silence"
         # A section start beats a nearer sentence end.
-        section = PauseBoundary(130.0, "section", label="Softmax")
+        section = PauseBoundary(130.0, "section", label="Finally block")
         assert snap_to_boundary(111, [*boundaries, section]) == section
         assert snap_to_boundary(105, boundaries[:2]).kind == "sentence"
         assert snap_to_boundary(500, boundaries) is None

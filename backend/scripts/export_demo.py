@@ -1,5 +1,5 @@
 """Write a lecture from the database as a demo data file:
-`uv run python -m scripts.export_demo 76593`.
+`uv run python -m scripts.export_demo 54307`.
 
 This turns real pipeline output into seedable demo data: remove the demo
 lecture (`python -m scripts.seed_demo --remove --only <id>`), import the

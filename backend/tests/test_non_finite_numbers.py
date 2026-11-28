@@ -13,16 +13,16 @@ from psycopg.rows import DictRow
 from scripts.seed_demo import demo_question_id, load_demo_files, seed
 from tests.helpers import count
 
-DL = 76593
-SOFTMAX = demo_question_id(DL, "softmax-as-soft-max-4fa2e413")
-LECTURE_URL = f"https://live.rbg.tum.de/w/950942542/{DL}"
+DEMO = 54307
+FINALLY = demo_question_id(DEMO, "finally-block-194440a1")
+LECTURE_URL = f"https://live.rbg.tum.de/w/WiSe24ItP/{DEMO}"
 QUESTION = {
-    "question_text": "Why does the softmax subtract the maximum score?",
-    "options": ["Overflow", "Normalization", "Sparsity", "Speed"],
+    "question_text": "When does a finally block run?",
+    "options": ["Always", "Only after an exception", "Never", "Only without one"],
     "correct_option_index": 0,
-    "explanation": "e^(s - s_max) never overflows; the factor cancels.",
-    "answer_timestamp_sec": 2462.6,
-    "topic_tag": "Softmax",
+    "explanation": "It runs whether or not the try block throws.",
+    "answer_timestamp_sec": 1170.2,
+    "topic_tag": "finally block",
 }
 
 
@@ -47,27 +47,27 @@ def post_raw(client: TestClient, method: str, path: str, body: dict[str, Any]) -
     [
         (
             "POST",
-            f"/api/lectures/{DL}/questions",
+            f"/api/lectures/{DEMO}/questions",
             lambda v: QUESTION | {"answer_timestamp_sec": v},
         ),
         (
             "POST",
-            f"/api/lectures/{DL}/questions",
+            f"/api/lectures/{DEMO}/questions",
             lambda v: QUESTION | {"covered_start_sec": v},
         ),
         (
             "POST",
-            f"/api/lectures/{DL}/questions",
+            f"/api/lectures/{DEMO}/questions",
             lambda v: QUESTION | {"importance_score": v},
         ),
-        ("PATCH", f"/api/questions/{SOFTMAX}", lambda v: {"covered_end_sec": v}),
-        ("PATCH", f"/api/questions/{SOFTMAX}", lambda v: {"importance_score": v}),
+        ("PATCH", f"/api/questions/{FINALLY}", lambda v: {"covered_end_sec": v}),
+        ("PATCH", f"/api/questions/{FINALLY}", lambda v: {"importance_score": v}),
         (
             "POST",
-            f"/api/lectures/{DL}/weak-spot-questions",
+            f"/api/lectures/{DEMO}/weak-spot-questions",
             lambda v: {"time_windows": [{"start_sec": 10, "end_sec": v}]},
         ),
-        ("POST", f"/api/lectures/{DL}/explain", lambda v: {"current_time_sec": v}),
+        ("POST", f"/api/lectures/{DEMO}/explain", lambda v: {"current_time_sec": v}),
         (
             "POST",
             "/api/lectures/ingest",
@@ -100,4 +100,4 @@ def test_positions_beyond_the_longest_recording_are_422(
     client: TestClient, seeded: Connection[DictRow]
 ) -> None:
     body = QUESTION | {"answer_timestamp_sec": 86_401}
-    assert client.post(f"/api/lectures/{DL}/questions", json=body).status_code == 422
+    assert client.post(f"/api/lectures/{DEMO}/questions", json=body).status_code == 422

@@ -18,35 +18,36 @@ from app.services.tum_live import (
     probe_playlist_duration,
 )
 from tests.helpers import (
+    ITP_SLUG,
     FakeTumLive,
     hls_playlists,
     playlist_url,
-    watch_75078,
-    watch_76593,
+    watch_54307,
+    watch_55140,
 )
 
-REF_76593 = LectureRef("950942542", 76593)
+REF_55140 = LectureRef(ITP_SLUG, 55140)
 
 
 class TestParseLectureUrl:
     @pytest.mark.parametrize(
         "url",
         [
-            "https://live.rbg.tum.de/w/950942542/76593",
-            "https://live.rbg.tum.de/w/950942542/76593/",
-            "https://live.rbg.tum.de/w/950942542/76593/PRES",
-            "https://live.rbg.tum.de/w/950942542/76593?t=120",
-            "https://live.rbg.tum.de/w/950942542/76593#chat",
-            "http://live.rbg.tum.de/w/950942542/76593",
-            "https://tum.live/w/950942542/76593",
-            "https://LIVE.RBG.TUM.DE./w/950942542/76593",
-            "https://live.rbg.tum.de:443/w/950942542/76593",
-            "live.rbg.tum.de/w/950942542/76593",
-            "  https://tum.live/w/950942542/76593  ",
+            "https://live.rbg.tum.de/w/WiSe24ItP/55140",
+            "https://live.rbg.tum.de/w/WiSe24ItP/55140/",
+            "https://live.rbg.tum.de/w/WiSe24ItP/55140/PRES",
+            "https://live.rbg.tum.de/w/WiSe24ItP/55140?t=120",
+            "https://live.rbg.tum.de/w/WiSe24ItP/55140#chat",
+            "http://live.rbg.tum.de/w/WiSe24ItP/55140",
+            "https://tum.live/w/WiSe24ItP/55140",
+            "https://LIVE.RBG.TUM.DE./w/WiSe24ItP/55140",
+            "https://live.rbg.tum.de:443/w/WiSe24ItP/55140",
+            "live.rbg.tum.de/w/WiSe24ItP/55140",
+            "  https://tum.live/w/WiSe24ItP/55140  ",
         ],
     )
     def test_accepts_recording_urls(self, url: str) -> None:
-        assert parse_lecture_url(url) == REF_76593
+        assert parse_lecture_url(url) == REF_55140
 
     def test_keeps_the_slug_as_written(self) -> None:
         ref = parse_lecture_url("https://live.rbg.tum.de/w/WiSe24ItP/54741")
@@ -56,12 +57,12 @@ class TestParseLectureUrl:
     @pytest.mark.parametrize(
         "url",
         [
-            "https://evil.example.com/w/950942542/76593",
-            "https://live.rbg.tum.de.evil.com/w/950942542/76593",
-            "https://edge.live.rbg.tum.de/w/950942542/76593",
-            "https://user:pass@live.rbg.tum.de/w/950942542/76593",
-            "https://live.rbg.tum.de:8443/w/950942542/76593",
-            "ftp://live.rbg.tum.de/w/950942542/76593",
+            "https://evil.example.com/w/WiSe24ItP/55140",
+            "https://live.rbg.tum.de.evil.com/w/WiSe24ItP/55140",
+            "https://edge.live.rbg.tum.de/w/WiSe24ItP/55140",
+            "https://user:pass@live.rbg.tum.de/w/WiSe24ItP/55140",
+            "https://live.rbg.tum.de:8443/w/WiSe24ItP/55140",
+            "ftp://live.rbg.tum.de/w/WiSe24ItP/55140",
         ],
     )
     def test_rejects_other_hosts(self, url: str) -> None:
@@ -73,15 +74,15 @@ class TestParseLectureUrl:
         [
             "",
             "https://live.rbg.tum.de/",
-            "https://live.rbg.tum.de/w/950942542",
-            "https://live.rbg.tum.de/w/950942542/abc",
-            "https://live.rbg.tum.de/w/950942542/0",
-            "https://live.rbg.tum.de/course/2026/W/950942542",
-            "https://live.rbg.tum.de/w/../76593",
-            "https://live.rbg.tum.de/w/950942542/76593/a/b",
+            "https://live.rbg.tum.de/w/WiSe24ItP",
+            "https://live.rbg.tum.de/w/WiSe24ItP/abc",
+            "https://live.rbg.tum.de/w/WiSe24ItP/0",
+            "https://live.rbg.tum.de/course/2026/W/WiSe24ItP",
+            "https://live.rbg.tum.de/w/../55140",
+            "https://live.rbg.tum.de/w/WiSe24ItP/55140/a/b",
             "https://live.rbg.tum.de/w/" + "x" * 3000 + "/1",
             "https://[::1/w/a/1",
-            "javascript:alert(1)//live.rbg.tum.de/w/950942542/76593",
+            "javascript:alert(1)//live.rbg.tum.de/w/WiSe24ItP/55140",
         ],
     )
     def test_rejects_non_recording_paths(self, url: str) -> None:
@@ -91,15 +92,15 @@ class TestParseLectureUrl:
 
 class TestFetchWatchMetadata:
     def test_parses_the_watch_response(self, fake_tum_live: FakeTumLive) -> None:
-        fake_tum_live.add_watch("950942542", 76593, watch_76593())
-        metadata = fetch_watch_metadata(REF_76593)
+        fake_tum_live.add_watch(ITP_SLUG, 55140, watch_55140())
+        metadata = fetch_watch_metadata(REF_55140)
 
-        assert metadata.title == "Lecture: Nov 24, 2026"
-        assert metadata.course_name == "Introduction to Deep Learning (IN2346)"
-        assert metadata.course_slug == "950942542"
+        assert metadata.title == "W10U05 Regular expressions"
+        assert metadata.course_name == "Introduction to Programming (CIT5230000)"
+        assert metadata.course_slug == ITP_SLUG
         assert (metadata.tum_course_id, metadata.course_year, metadata.course_term) == (
-            2469,
-            2026,
+            1483,
+            2024,
             "W",
         )
         assert metadata.duration_sec == 7799
@@ -111,10 +112,10 @@ class TestFetchWatchMetadata:
         )
         assert metadata.view_kinds == ("COMBINED", "PRESENTATION", "CAMERA")
         assert metadata.audio_playlist_url() == playlist_url(
-            "950942542", 76593, "COMBINED"
+            ITP_SLUG, 55140, "COMBINED"
         )
         assert metadata.slides_playlist_url() == playlist_url(
-            "950942542", 76593, "PRESENTATION"
+            ITP_SLUG, 55140, "PRESENTATION"
         )
         assert metadata.unplayable_reason() is None
         # The signed playlist URLs never show up in logs or reprs.
@@ -123,11 +124,11 @@ class TestFetchWatchMetadata:
     def test_requests_the_slug_path_without_any_session(
         self, fake_tum_live: FakeTumLive
     ) -> None:
-        fake_tum_live.add_watch("950942542", 76593, watch_76593())
-        fetch_watch_metadata(REF_76593)
+        fake_tum_live.add_watch(ITP_SLUG, 55140, watch_55140())
+        fetch_watch_metadata(REF_55140)
         (request,) = fake_tum_live.watch_requests()
         assert str(request.url) == (
-            "https://live.rbg.tum.de/api/v2/streams/950942542/76593/watch"
+            "https://live.rbg.tum.de/api/v2/streams/WiSe24ItP/55140/watch"
         )
         assert "cookie" not in request.headers
         assert "authorization" not in request.headers
@@ -138,22 +139,22 @@ class TestFetchWatchMetadata:
     def test_unknown_stream_or_wrong_slug(
         self, fake_tum_live: FakeTumLive, status: int
     ) -> None:
-        fake_tum_live.add_watch("950942542", 76593, {"error": "x"}, status=status)
+        fake_tum_live.add_watch(ITP_SLUG, 55140, {"error": "x"}, status=status)
         with pytest.raises(
-            TumLiveNotFoundError, match="has no recording 950942542/76593"
+            TumLiveNotFoundError, match="has no recording WiSe24ItP/55140"
         ):
-            fetch_watch_metadata(REF_76593)
+            fetch_watch_metadata(REF_55140)
 
     def test_wrong_slug_for_a_known_stream(self, fake_tum_live: FakeTumLive) -> None:
-        fake_tum_live.add_watch("950942542", 76593, watch_76593())
+        fake_tum_live.add_watch(ITP_SLUG, 55140, watch_55140())
         with pytest.raises(TumLiveNotFoundError):
-            fetch_watch_metadata(LectureRef("other_course", 76593))
+            fetch_watch_metadata(LectureRef("other_course", 55140))
 
     @pytest.mark.parametrize("status", [401, 403])
     def test_private_recording(self, fake_tum_live: FakeTumLive, status: int) -> None:
-        fake_tum_live.add_watch("950942542", 76593, {}, status=status)
+        fake_tum_live.add_watch(ITP_SLUG, 55140, {}, status=status)
         with pytest.raises(TumLiveAccessDeniedError, match="not publicly accessible"):
-            fetch_watch_metadata(REF_76593)
+            fetch_watch_metadata(REF_55140)
 
     @pytest.mark.parametrize(
         ("answer", "message"),
@@ -171,33 +172,33 @@ class TestFetchWatchMetadata:
         self, fake_tum_live: FakeTumLive, answer: dict, message: str
     ) -> None:
         fake_tum_live.add_watch(
-            "950942542",
-            76593,
+            ITP_SLUG,
+            55140,
             answer.get("payload"),
             status=answer.get("status", 200),
             content=answer.get("content"),
             error=answer.get("error"),
         )
         with pytest.raises(TumLiveUnavailableError, match=message):
-            fetch_watch_metadata(REF_76593)
+            fetch_watch_metadata(REF_55140)
 
     def test_unknown_stream_by_default(self) -> None:
         with pytest.raises(TumLiveNotFoundError):
-            fetch_watch_metadata(LectureRef("950942542", 1))
+            fetch_watch_metadata(LectureRef(ITP_SLUG, 1))
 
     def test_network_down(self, fake_tum_live: FakeTumLive) -> None:
         fake_tum_live.add_watch(
-            "950942542", 76593, error=httpx.ConnectError("connection refused")
+            ITP_SLUG, 55140, error=httpx.ConnectError("connection refused")
         )
         with pytest.raises(TumLiveUnavailableError, match="could not be reached"):
-            fetch_watch_metadata(REF_76593)
+            fetch_watch_metadata(REF_55140)
 
 
 class TestParseWatchResponse:
     def test_missing_fields_are_optional(self) -> None:
-        metadata = parse_watch_response({}, REF_76593)
-        assert metadata.course_slug == "950942542"
-        assert metadata.tum_stream_id == 76593
+        metadata = parse_watch_response({}, REF_55140)
+        assert metadata.course_slug == ITP_SLUG
+        assert metadata.tum_stream_id == 55140
         assert metadata.title is None and metadata.duration_sec is None
         assert metadata.silences == () and metadata.view_kinds == ()
         assert "no playable video" in (metadata.unplayable_reason() or "")
@@ -238,11 +239,11 @@ class TestParseWatchResponse:
             ],
             "subtitleLanguages": ["en", 5, " "],
         }
-        metadata = parse_watch_response(data, REF_76593)
+        metadata = parse_watch_response(data, REF_55140)
         assert metadata.title is None
         assert metadata.duration_sec is None
         assert metadata.is_private is False
-        assert metadata.tum_stream_id == 76593
+        assert metadata.tum_stream_id == 55140
         assert metadata.course_name is None
         # Only valid silences survive, sorted by start.
         assert metadata.silences == (Silence(0, 20), Silence(40, 100))
@@ -253,37 +254,37 @@ class TestParseWatchResponse:
         assert metadata.slides_playlist_url() is None
 
     def test_unplayable_reasons(self) -> None:
-        private = parse_watch_response(watch_76593(is_private=True), REF_76593)
+        private = parse_watch_response(watch_55140(is_private=True), REF_55140)
         assert "private" in (private.unplayable_reason() or "")
-        live = parse_watch_response(watch_76593(live_now=True), REF_76593)
+        live = parse_watch_response(watch_55140(live_now=True), REF_55140)
         assert "streamed live" in (live.unplayable_reason() or "")
-        empty = parse_watch_response(watch_76593(views=()), REF_76593)
+        empty = parse_watch_response(watch_55140(views=()), REF_55140)
         assert "no playable video" in (empty.unplayable_reason() or "")
 
     def test_cut_offsets(self) -> None:
-        data = watch_76593() | {"startOffset": 1500, "endOffset": 5800}
-        metadata = parse_watch_response(data, REF_76593)
+        data = watch_55140() | {"startOffset": 1500, "endOffset": 5800}
+        metadata = parse_watch_response(data, REF_55140)
         assert (metadata.start_offset_sec, metadata.end_offset_sec) == (1500, 5800)
-        assert parse_watch_response(watch_76593(), REF_76593).start_offset_sec is None
+        assert parse_watch_response(watch_55140(), REF_55140).start_offset_sec is None
 
 
 class TestProbePlaylistDuration:
     def test_sums_the_media_playlist_behind_a_master_playlist(
         self, fake_tum_live: FakeTumLive
     ) -> None:
-        url = playlist_url("ilab_info", 75078, "COMBINED")
+        url = playlist_url(ITP_SLUG, 54307, "COMBINED")
         fake_tum_live.add_playlists(hls_playlists(url, 7799.23))
         assert probe_playlist_duration(url) == pytest.approx(7799.23)
 
-    def test_ilab_watch_response_has_no_duration(self) -> None:
-        metadata = parse_watch_response(watch_75078(), LectureRef("ilab_info", 75078))
+    def test_a_recorded_unit_has_no_duration_in_the_watch_response(self) -> None:
+        metadata = parse_watch_response(watch_54307(), LectureRef(ITP_SLUG, 54307))
         assert metadata.duration_sec is None
-        assert metadata.title == "Info Event"
+        assert metadata.title == "W06U04 Error handling"
 
     def test_still_growing_playlist_has_no_final_length(
         self, fake_tum_live: FakeTumLive
     ) -> None:
-        url = playlist_url("ilab_info", 75078, "COMBINED")
+        url = playlist_url(ITP_SLUG, 54307, "COMBINED")
         playlists = {
             key: text.replace("#EXT-X-ENDLIST\n", "")
             for key, text in hls_playlists(url, 600).items()

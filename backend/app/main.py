@@ -18,6 +18,7 @@ from fastapi.routing import APIRoute
 from app.analytics.router import router as analytics_router
 from app.chat.router import router as chat_router
 from app.config import settings
+from app.courses.router import router as courses_router
 from app.db import lifespan_pool, pool
 from app.lectures.router import router as lectures_router
 from app.questions.router import router as questions_router
@@ -76,6 +77,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(courses_router)
 app.include_router(lectures_router)
 app.include_router(questions_router)
 app.include_router(analytics_router)

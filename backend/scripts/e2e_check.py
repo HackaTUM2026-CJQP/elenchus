@@ -1,7 +1,7 @@
 """End-to-end check of a running backend against the API contract:
-`BACKEND_URL=http://localhost:8000 uv run python -m scripts.e2e_check 76593 75078`.
+`BACKEND_URL=http://localhost:8000 uv run python -m scripts.e2e_check 54307`.
 
-For every given lecture (default: the demo lectures 76593 and 75078) it calls
+For every given lecture (default: the demo lecture 54307) it calls
 the endpoints the dashboard and the extension use and checks the HTTP status
 and the response shape of `.overnight/api-contract.md`:
 
@@ -37,7 +37,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_STREAMS = (76593, 75078)
+DEFAULT_STREAMS = (54307,)
 LECTURE_STATUSES = {
     "pending",
     "processing_first_chunk",
@@ -598,8 +598,8 @@ def run(base_url: str, streams: list[int], *, verbose: bool) -> int:
 
         def ingest_rejects_foreign_host() -> str:
             body = {
-                "course_slug": "950942542",
-                "tum_stream_id": 76593,
+                "course_slug": "WiSe24ItP",
+                "tum_stream_id": 54307,
                 "playlist_urls": {
                     "combined": "https://example.com/vod/playlist.m3u8?jwt=e2e"
                 },
@@ -632,7 +632,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="*",
         type=int,
         default=list(DEFAULT_STREAMS),
-        help="TUM Live stream IDs to check (default: 76593 75078)",
+        help="TUM Live stream IDs to check (default: 54307)",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="show details")
     args = parser.parse_args(argv)

@@ -23,7 +23,12 @@ from app.analytics.schemas import (
     QuestionAnalytics,
 )
 from app.db import DbConn
-from app.dependencies import StreamId, error_responses, lecture_id
+from app.dependencies import (
+    StreamId,
+    ensure_course_enabled,
+    error_responses,
+    lecture_id,
+)
 from app.models import OPTION_COUNT
 from app.schemas.common import QuestionStats
 from app.services.errors import NotFoundError
@@ -57,7 +62,7 @@ ORDER BY q.answer_timestamp_sec, q.created_at
 @router.post(
     "/questions/{question_id}/attempts",
     status_code=status.HTTP_201_CREATED,
-    responses=error_responses(status.HTTP_404_NOT_FOUND),
+    responses=error_responses(status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
 )
 def submit_attempt(
     question_id: UUID, body: AttemptCreate, db: DbConn
@@ -68,10 +73,15 @@ def submit_attempt(
     # option with the current key instead, so a corrected answer key re-scores
     # earlier attempts and accuracy always agrees with the option histogram.
     question = db.execute(
-        "SELECT correct_option_index FROM questions WHERE id = %s", (question_id,)
+        "SELECT q.correct_option_index, c.name AS course_name, "
+        "c.allowed_for_processing FROM questions q "
+        "JOIN lectures l ON l.id = q.lecture_id JOIN courses c ON c.id = l.course_id "
+        "WHERE q.id = %s",
+        (question_id,),
     ).fetchone()
     if question is None:
         raise NotFoundError("This question doesn't exist (any more).")
+    ensure_course_enabled(question)
     selected = None if body.skipped else body.selected_option_index
     is_correct = selected is not None and selected == question["correct_option_index"]
     try:

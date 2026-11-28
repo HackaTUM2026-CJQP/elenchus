@@ -14,7 +14,12 @@ from psycopg.types.json import Jsonb
 
 from app.analytics.router import question_stats
 from app.db import DbConn, pool
-from app.dependencies import StreamId, error_responses, lecture_id
+from app.dependencies import (
+    StreamId,
+    ensure_course_enabled,
+    error_responses,
+    lecture_id,
+)
 from app.models import Language
 from app.questions.schemas import (
     QuestionCreate,
@@ -213,7 +218,11 @@ def delete_question(question_id: UUID, db: DbConn) -> Response:
 
 @router.post(
     "/questions/{question_id}/rephrase",
-    responses=error_responses(status.HTTP_404_NOT_FOUND, status.HTTP_502_BAD_GATEWAY),
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_502_BAD_GATEWAY,
+    ),
 )
 def rephrase_question(
     question_id: UUID, body: Annotated[RephraseRequest | None, Body()] = None
@@ -229,13 +238,15 @@ def rephrase_question(
             question = conn.execute(
                 "SELECT q.id, q.question_text, q.options_json, q.correct_option_index, "
                 "q.explanation, q.topic_tag, q.answer_timestamp_sec, "
-                "q.covered_start_sec, q.covered_end_sec, l.tum_stream_id "
+                "q.covered_start_sec, q.covered_end_sec, l.tum_stream_id, "
+                "c.name AS course_name, c.allowed_for_processing "
                 "FROM questions q JOIN lectures l ON l.id = q.lecture_id "
-                "WHERE q.id = %s",
+                "JOIN courses c ON c.id = l.course_id WHERE q.id = %s",
                 (question_id,),
             ).fetchone()
             if question is None:
                 raise NotFoundError(_QUESTION_GONE)
+            ensure_course_enabled(question)
             previous = conn.execute(
                 "SELECT id, question_id, question_text, options_json, "
                 "correct_option_index, explanation, created_at "
@@ -298,7 +309,10 @@ def rephrase_question(
 @router.post(
     "/lectures/{tum_stream_id}/weak-spot-questions",
     responses=error_responses(
-        status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT, status.HTTP_502_BAD_GATEWAY
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_409_CONFLICT,
+        status.HTTP_502_BAD_GATEWAY,
     ),
 )
 def generate_weak_spot_questions(

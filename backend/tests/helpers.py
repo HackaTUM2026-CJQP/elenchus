@@ -40,20 +40,45 @@ from app.services.transcription.mock import MockTranscriber
 # TUM Live
 
 TUM_LIVE_HOST = urlsplit(settings.tum_live_base_url).hostname
-SILENCES_76593 = [
+
+# The only course whose lecturer agreed that we process its recordings:
+# Introduction to Programming (CIT5230000), WS 2024/25. The migrations approve
+# it; the `db` fixture restores that row after emptying the tables. All test
+# recordings belong to it unless a test is about a course that isn't approved.
+ITP_SLUG = "WiSe24ItP"
+ITP_COURSE_ID = 1483
+ITP_COURSE_NAME = "Introduction to Programming (CIT5230000)"
+
+# Synthetic timeline (with ITP_REGEX): 25 min of dead air before the lecture,
+# two pauses and 33 min after it, so trimming and three chunks are covered.
+# Made up: the course's pre-recorded units have no dead air.
+SYNTHETIC_SILENCES = [
     {"start": 0, "end": 1535},
     {"start": 2207, "end": 2244},
     {"start": 4839, "end": 4869},
     {"start": 5787, "end": 7800},
 ]
-SILENCES_75078 = [
-    {"start": 0, "end": 908},
-    {"start": 1802, "end": 1854},
-    {"start": 2651, "end": 2712},
-    {"start": 3366, "end": 3404},
-    {"start": 4366, "end": 4408},
-    {"start": 4503, "end": 7800},
+# The real silences of ITP_ERRORS ("W06U04 Error handling").
+SILENCES_54307 = [
+    {"start": 230, "end": 263},
+    {"start": 723, "end": 765},
 ]
+ITP_REGEX = 55140  # "W10U05 Regular expressions", with SYNTHETIC_SILENCES
+ITP_ERRORS = 54307  # "W06U04 Error handling", real metadata; the demo lecture
+ITP_ERRORS_HLS_SEC = 2628.2  # its length per HLS playlist (TUM Live omits it)
+
+
+def approve_itp_course(conn: Connection[DictRow]) -> None:
+    """The approved course's row, as the migration creates it."""
+    conn.execute(
+        """
+        INSERT INTO courses
+            (tum_course_id, slug, name, year, term, allowed_for_processing)
+        VALUES (%s, %s, %s, 2024, 'W', true)
+        ON CONFLICT (tum_course_id) DO UPDATE SET allowed_for_processing = true
+        """,
+        (ITP_COURSE_ID, ITP_SLUG, ITP_COURSE_NAME),
+    )
 
 
 def playlist_url(slug: str, stream_id: int, kind: str) -> str:
@@ -73,6 +98,7 @@ def watch_payload(
     silences: Sequence[dict[str, float]] = (),
     course_id: int = 1000,
     course_name: str = "Test Course",
+    course_year: int = 2026,
     views: Sequence[str] = ("COMBINED", "PRESENTATION", "CAMERA"),
     is_private: bool = False,
     live_now: bool = False,
@@ -98,7 +124,7 @@ def watch_payload(
             "id": course_id,
             "name": course_name,
             "slug": slug,
-            "year": 2026,
+            "year": course_year,
             "term": "W",
         },
         "views": [
@@ -120,28 +146,37 @@ def watch_payload(
     }
 
 
-def watch_76593(**overrides: Any) -> dict[str, Any]:
-    """The real metadata of Introduction to Deep Learning, Nov 24, 2026."""
-    options: dict[str, Any] = {
-        "title": "Lecture: Nov 24, 2026",
-        "duration": 7799,
-        "silences": SILENCES_76593,
-        "course_id": 2469,
-        "course_name": "Introduction to Deep Learning (IN2346)",
-    }
-    return watch_payload("950942542", 76593, **(options | overrides))
+def _itp(**options: Any) -> dict[str, Any]:
+    return {
+        "course_id": ITP_COURSE_ID,
+        "course_name": ITP_COURSE_NAME,
+        "course_year": 2024,
+    } | options
 
 
-def watch_75078(**overrides: Any) -> dict[str, Any]:
-    """The real metadata of the iLab info event (TUM Live reports no duration)."""
-    options: dict[str, Any] = {
-        "title": "Info Event",
-        "duration": None,
-        "silences": SILENCES_75078,
-        "course_id": 2434,
-        "course_name": "iLab info event",
-    }
-    return watch_payload("ilab_info", 75078, **(options | overrides))
+def watch_55140(**overrides: Any) -> dict[str, Any]:
+    """An approved recording whose TUM Live answer reports a duration: the real
+    course and title of "W10U05 Regular expressions" with a synthetic timeline
+    (`SYNTHETIC_SILENCES`, 7799 s) and all three views (the course really
+    has only the combined one)."""
+    options = _itp(
+        title="W10U05 Regular expressions",
+        duration=7799,
+        silences=SYNTHETIC_SILENCES,
+    )
+    return watch_payload(ITP_SLUG, ITP_REGEX, **(options | overrides))
+
+
+def watch_54307(**overrides: Any) -> dict[str, Any]:
+    """The real metadata of "W06U04 Error handling" (TUM Live reports no
+    duration; its HLS playlist is `ITP_ERRORS_HLS_SEC` long)."""
+    options = _itp(
+        title="W06U04 Error handling",
+        duration=None,
+        silences=SILENCES_54307,
+        views=("COMBINED",),
+    )
+    return watch_payload(ITP_SLUG, ITP_ERRORS, **(options | overrides))
 
 
 def hls_playlists(base_url: str, total_sec: float) -> dict[str, str]:
@@ -245,6 +280,7 @@ def insert_lecture(
     *,
     slug: str = "testcourse",
     course_name: str = "Test Course",
+    allowed: bool = True,
     title: str = "Test lecture",
     status: str = "completed",
     duration_sec: int | None = 3600,
@@ -254,8 +290,9 @@ def insert_lecture(
     silences: Sequence[dict[str, float]] = (),
 ) -> UUID:
     course = conn.execute(
-        "INSERT INTO courses (slug, name) VALUES (%s, %s) RETURNING id",
-        (slug, course_name),
+        "INSERT INTO courses (slug, name, allowed_for_processing) "
+        "VALUES (%s, %s, %s) RETURNING id",
+        (slug, course_name, allowed),
     ).fetchone()
     assert course is not None
     if processed_until_sec is None:

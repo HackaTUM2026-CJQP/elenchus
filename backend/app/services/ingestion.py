@@ -29,6 +29,13 @@ active jobs in this process, and a transaction-scoped Postgres advisory lock
 around the decision to (re)start a lecture, which also covers several
 processes. Workers only ever use short-lived pool connections, never while
 waiting on media, transcription or AI calls.
+
+Approval: only lectures of courses with `allowed_for_processing` are
+processed. `ingest` refuses every other course (`CourseNotEnabledError`)
+after recording just the course itself, so its lecturer finds it in the
+dashboard, and a job checks the flag before each chunk, before calling the AI
+and in every transaction that stores results, so turning a course off stops
+its running jobs (they end `failed` and resume when imported again).
 """
 
 import logging
@@ -57,7 +64,12 @@ from app.services.ai.base import (
     SlideNote,
 )
 from app.services.context import MAX_UPLOADED_TEXT_CHARS, truncate
-from app.services.errors import NotFoundError, UpstreamError
+from app.services.errors import (
+    CourseNotEnabledError,
+    NotFoundError,
+    UpstreamError,
+    course_not_enabled,
+)
 from app.services.locks import KeyedLocks
 from app.services.media_base import MediaError
 from app.services.redaction import redact
@@ -162,6 +174,12 @@ class _Stopped(Exception):
     """The application is shutting down; the lecture resumes on next start."""
 
 
+COURSE_DISABLED_MESSAGE = (
+    "Quizzes were turned off for this course, so processing stopped. "
+    "Turn them on in the dashboard and import the lecture again to resume."
+)
+
+
 # Ingest requests
 
 
@@ -172,12 +190,15 @@ def ingest(
 ) -> IngestOutcome:
     """Register a lecture and start processing it, idempotently.
 
-    A known lecture is returned as it is (never processed twice); a failed one
-    is retried from where it stopped. Unknown lectures are looked up on TUM
-    Live first: a missing stream raises `NotFoundError`, an unreachable TUM
-    Live `UpstreamError`, and a recording that can't be played is stored as
-    `failed` with the reason. A course slug other than the stored one is
-    checked with TUM Live, which rejects a slug of another course.
+    Only lectures of approved courses (`allowed_for_processing`) are
+    accepted: for any other course just the course is recorded and
+    `CourseNotEnabledError` raised. A known lecture is returned as it is
+    (never processed twice); a failed one is retried from where it stopped.
+    Unknown lectures are looked up on TUM Live first: a missing stream raises
+    `NotFoundError`, an unreachable TUM Live `UpstreamError`, and a recording
+    that can't be played is stored as `failed` with the reason. A course slug
+    other than the stored one is checked with TUM Live, which rejects a slug
+    of another course.
 
     `playlists` are the signed playlist URLs a student's extension sent:
     they make recordings that need a login processable, are kept in memory for
@@ -187,6 +208,8 @@ def ingest(
     viewer = playlists or None
     with _ingest_locks.hold(ref.tum_stream_id):
         known = _find_lecture(ref.tum_stream_id)
+        if known is not None and not known["allowed_for_processing"]:
+            raise course_not_enabled(known["course_name"])
         if known is not None and known["status"] != "failed":
             if known["course_slug"].casefold() != ref.course_slug.casefold():
                 try:
@@ -198,6 +221,8 @@ def ingest(
             return _outcome(known, already_known=True, started=False)
         metadata, failure = _resolve(ref, has_viewer_playlists=viewer is not None)
         outcome = _store_and_claim(ref, metadata, failure, hints)
+    if isinstance(outcome, CourseNotEnabledError):
+        raise outcome
     if outcome.started:
         _submit(outcome.tum_stream_id, outcome.lecture_id, viewer)
     return outcome
@@ -207,7 +232,8 @@ def _find_lecture(tum_stream_id: int) -> dict[str, Any] | None:
     with pool.connection() as conn:
         return conn.execute(
             "SELECT l.id, l.tum_stream_id, l.status, l.processed_until_sec, "
-            "c.slug AS course_slug "
+            "c.slug AS course_slug, c.name AS course_name, "
+            "c.allowed_for_processing "
             "FROM lectures l JOIN courses c ON c.id = l.course_id "
             "WHERE l.tum_stream_id = %s",
             (tum_stream_id,),
@@ -238,7 +264,10 @@ def _store_and_claim(
     metadata: WatchMetadata | None,
     failure: str | None,
     hints: IngestHints,
-) -> IngestOutcome:
+) -> IngestOutcome | CourseNotEnabledError:
+    """Store the lecture and claim it for processing, or, for a course that
+    isn't approved, store only the course and return the error to raise (the
+    course row is committed either way)."""
     slug = metadata.course_slug if metadata else ref.course_slug
     title = (metadata.title if metadata else None) or hints.title
     duration = (metadata.duration_sec if metadata else None) or hints.duration_sec
@@ -277,7 +306,10 @@ def _store_and_claim(
         ).fetchone()
         if row is not None and row["status"] != "failed":
             return _outcome(row, already_known=True, started=False)
-        values["course_id"] = _upsert_course(conn, ref, metadata)
+        course = _upsert_course(conn, ref, metadata)
+        if not course["allowed_for_processing"]:
+            return course_not_enabled(course["name"])
+        values["course_id"] = course["id"]
         if row is None:
             stored = conn.execute(
                 """
@@ -315,9 +347,10 @@ def _store_and_claim(
 
 def _upsert_course(
     conn: psycopg.Connection[Any], ref: LectureRef, metadata: WatchMetadata | None
-) -> int:
-    """The course's ID, creating or refreshing it. Safe under concurrent
-    imports of several lectures of one course."""
+) -> dict[str, Any]:
+    """The course (`id`, `name`, `allowed_for_processing`), created or
+    refreshed. Safe under concurrent imports of several lectures of one
+    course. A new course starts disabled."""
     slug = metadata.course_slug if metadata else ref.course_slug
     name = (metadata.course_name if metadata else None) or slug
     tum_course_id = metadata.tum_course_id if metadata else None
@@ -325,18 +358,19 @@ def _upsert_course(
     term = metadata.course_term if metadata else None
     if tum_course_id is None:  # TUM Live told us nothing (private recording)
         known = conn.execute(
-            "SELECT id FROM courses WHERE slug = %s "
+            "SELECT id, name, allowed_for_processing FROM courses WHERE slug = %s "
             "ORDER BY tum_course_id IS NULL, id LIMIT 1",
             (slug,),
         ).fetchone()
         if known is not None:
-            return known["id"]
+            return known
         created = conn.execute(
-            "INSERT INTO courses (slug, name) VALUES (%s, %s) RETURNING id",
+            "INSERT INTO courses (slug, name) VALUES (%s, %s) "
+            "RETURNING id, name, allowed_for_processing",
             (slug, name),
         ).fetchone()
         assert created is not None
-        return created["id"]
+        return created
 
     # Adopt a course created earlier without TUM Live's ID (same slug).
     conn.execute(
@@ -359,12 +393,12 @@ def _upsert_course(
             slug = EXCLUDED.slug, name = EXCLUDED.name,
             year = coalesce(EXCLUDED.year, courses.year),
             term = coalesce(EXCLUDED.term, courses.term)
-        RETURNING id
+        RETURNING id, name, allowed_for_processing
         """,
         (tum_course_id, slug, name, year, term),
     ).fetchone()
     assert row is not None
-    return row["id"]
+    return row
 
 
 def _outcome(
@@ -410,12 +444,15 @@ def stop() -> None:
 
 
 def resume_unfinished_lectures() -> int:
-    """Queue every lecture stuck in a processing state; returns how many."""
+    """Queue every lecture of an approved course stuck in a processing state;
+    returns how many."""
     try:
         with pool.connection() as conn:
             rows = conn.execute(
-                "SELECT id, tum_stream_id FROM lectures WHERE status = ANY(%s) "
-                "ORDER BY status = 'first_chunk_ready', created_at",
+                "SELECT l.id, l.tum_stream_id FROM lectures l "
+                "JOIN courses c ON c.id = l.course_id "
+                "WHERE l.status = ANY(%s) AND c.allowed_for_processing "
+                "ORDER BY l.status = 'first_chunk_ready', l.created_at",
                 (list(UNFINISHED_STATUSES),),
             ).fetchall()
     except psycopg.Error as error:
@@ -566,6 +603,8 @@ def process_next_chunk(lecture_id: UUID) -> bool:
 
 
 def _process_next_chunk(lecture: dict[str, Any]) -> bool:
+    if not lecture["allowed_for_processing"]:
+        raise _PipelineError(COURSE_DISABLED_MESSAGE)
     ref = LectureRef(lecture["course_slug"], lecture["tum_stream_id"])
     metadata, playlists = _media_sources(ref, _viewer_playlists(ref.tum_stream_id))
     timeline = _resolve_timeline(lecture, metadata, playlists)
@@ -697,6 +736,8 @@ def _build_chunk(
     _checkpoint()
 
     fresh = _load_lecture(lecture["id"]) or lecture  # PDF text may have arrived
+    if not fresh["allowed_for_processing"]:
+        raise _PipelineError(COURSE_DISABLED_MESSAGE)
     existing_questions = _question_texts(lecture["id"])
     low, high = question_budget(chunk.duration_sec)
     silences = clip_silences(timeline.silences, chunk.start_sec, chunk.end_sec)
@@ -790,6 +831,7 @@ def _chunk_transcript(
     segments = _clean_segments(result.segments, chunk)
 
     with pool.connection() as conn, conn.transaction():
+        _ensure_allowed(conn, lecture["id"])
         conn.execute(
             "DELETE FROM transcript_segments WHERE lecture_id = %s "
             "AND start_sec >= %s AND start_sec < %s",
@@ -851,6 +893,7 @@ def _chunk_slides(
         key=lambda note: note.timestamp_sec,
     )
     with pool.connection() as conn, conn.transaction():
+        _ensure_allowed(conn, lecture["id"])
         conn.execute(
             "DELETE FROM slide_contexts WHERE lecture_id = %s "
             "AND timestamp_sec >= %s AND timestamp_sec <= %s",
@@ -878,6 +921,7 @@ def _store_plan(lecture_id: UUID, chunk: Chunk, result: _ChunkResult) -> None:
             )
         if row["processed_until_sec"] >= chunk.end_sec:
             return  # stored by a concurrent run already
+        _ensure_allowed(conn, lecture_id)
         with conn.cursor() as cursor:
             cursor.executemany(
                 "INSERT INTO break_slots (lecture_id, timestamp_sec, quality_score, reason) "
@@ -986,12 +1030,26 @@ def _load_lecture(lecture_id: UUID) -> dict[str, Any] | None:
             SELECT l.id, l.tum_stream_id, l.title, l.status, l.processed_until_sec,
                    l.detected_language, l.duration_sec, l.silences_json,
                    l.speech_start_sec, l.speech_end_sec, l.uploaded_slides_text,
-                   c.slug AS course_slug, c.name AS course_name
+                   c.slug AS course_slug, c.name AS course_name,
+                   c.allowed_for_processing
             FROM lectures l JOIN courses c ON c.id = l.course_id
             WHERE l.id = %s
             """,
             (lecture_id,),
         ).fetchone()
+
+
+def _ensure_allowed(conn: psycopg.Connection[Any], lecture_id: UUID) -> None:
+    """Inside a transaction that stores results: stop unless the course is
+    still approved. The share lock makes turning the course off wait for
+    this transaction, so nothing is stored after it."""
+    row = conn.execute(
+        "SELECT c.allowed_for_processing FROM lectures l "
+        "JOIN courses c ON c.id = l.course_id WHERE l.id = %s FOR SHARE OF c",
+        (lecture_id,),
+    ).fetchone()
+    if row is None or not row["allowed_for_processing"]:
+        raise _PipelineError(COURSE_DISABLED_MESSAGE)
 
 
 def _stored_segments(lecture_id: UUID, chunk: Chunk) -> list[TranscriptSegment]:

@@ -171,16 +171,16 @@ class TestAnalytics:
         self, client: TestClient, db: Connection[DictRow], lecture: UUID
     ) -> None:
         # Answered 3 (2 correct), 1 skip, 1 rewatch.
-        solid = insert_question(db, lecture, answer=300, correct=0, topic="Sigmoid")
+        solid = insert_question(db, lecture, answer=300, correct=0, topic="Loops")
         for choice in (0, 0, 3):
             attempt(client, solid, choice, rewatched=choice == 3)
         attempt(client, solid, None, skipped=True)
         # 0 of 3 correct: needs attention.
-        hard = insert_question(db, lecture, answer=600, correct=1, topic="Softmax")
+        hard = insert_question(db, lecture, answer=600, correct=1, topic="Recursion")
         for choice in (0, 0, 2):
             attempt(client, hard, choice, rewatched=True)
         # 2 of 5 correct (40 %): needs attention, but less than `hard`.
-        weak = insert_question(db, lecture, answer=900, correct=2, topic="Xavier")
+        weak = insert_question(db, lecture, answer=900, correct=2, topic="Generics")
         for choice in (2, 2, 0, 1, 3):
             attempt(client, weak, choice)
         # Only 2 answered (plus skips): too few answers to flag.
@@ -216,7 +216,7 @@ class TestAnalytics:
         assert [item["question_id"] for item in attention] == [str(hard), str(weak)]
         assert attention[0] == {
             "question_id": str(hard),
-            "topic_tag": "Softmax",
+            "topic_tag": "Recursion",
             "question_text": attention[0]["question_text"],
             "answer_timestamp_sec": 600,
             "accuracy": 0.0,

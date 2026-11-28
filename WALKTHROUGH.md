@@ -32,7 +32,7 @@ export PATH="$HOME/.nvm/versions/node/v24.22.1/bin:$PATH"
    cd backend
    uv sync --locked
    uv run alembic upgrade head
-   uv run python -m scripts.seed_demo     # restores the demo lectures 76593 and 75078
+   uv run python -m scripts.seed_demo     # restores the demo lecture 54307
    uv run fastapi dev                     # http://localhost:8000/docs
    ```
 
@@ -61,17 +61,18 @@ Alternative, all in Docker: `docker stop reply_challenge_db && docker compose up
 
 ## Pitch demo script (about 6 minutes)
 
-Lecture: **Introduction to Deep Learning (IN2346), stream 76593**, https://live.rbg.tum.de/w/950942542/76593 (seeded from a real Amazon Transcribe + Bedrock run: 22 questions, 14 break slots, 241 demo attempts). Before the pitch: start everything as above, run `seed_demo` once more so the statistics are fresh, and keep the extension pinned.
+Lecture: **Introduction to Programming (CIT5230000), WS 2024/25, "W06U04 Error handling", stream 54307**, https://live.rbg.tum.de/w/WiSe24ItP/54307. Its lecturer approved processing; it is the only course the backend processes by default. It is seeded from a real faster-whisper + Bedrock run: 13 AI questions plus 1 lecturer-written question, 9 break slots and 262 invented demo attempts. Before the pitch: start everything as above, run `seed_demo` once more so the statistics are fresh, and keep the extension pinned.
 
-1. **Problem (dashboard, `/`).** "Students binge recordings passively." Show the lecture list with its status badges (the two seeded lectures, plus any you imported).
+1. **Problem (dashboard, `/`).** "Students binge recordings passively." Show the lecture list with its status badges (the seeded lecture, plus any you imported).
 2. **Zero setup (extension).** Show the welcome tab (open it from the extension's details if closed) and the popup on the recording: "Quizzes on", every 20 min, 3 questions, live accuracy.
-3. **Natural pause.** On 76593, seek to **45:50** and press play. At about 46:02 the video pauses at the end of a sentence and the quiz opens in the player. Point out the source badge (AI-generated / Verified by Lecturer) and the progress header.
+3. **Natural pause.** On 54307, seek to **20:00** and press play. At about 20:15 the video pauses at the end of a sentence and the quiz opens in the player (checked exceptions, try/catch, the finally block). Point out the source badge (AI-generated / Verified by Lecturer) and the progress header.
 4. **Answer wrong on purpose.** Red/green feedback and explanation; click **Rewatch this part**: the player jumps to where the professor explained it and the **Back to Quiz** pill appears; return (options are reshuffled). Finish the block, **Continue watching**.
-5. **Explain.** Pause manually: **Explain what just happened** opens a panel with an explanation of the last minutes and the current slide; ask one follow-up ("Why softmax and not max?").
+5. **Explain.** Pause manually: **Explain what just happened** opens a panel with an explanation of the last minutes and the current slide; ask one follow-up ("Why does finally run even after a return?").
 6. **Review.** Popup, **Open Lecture Summary**: total score, **Retry mistakes** (the wrong question comes back rephrased), **Practice weak areas**, **Export Anki Deck (.tsv)**.
-7. **Lecturer view (dashboard, `/lectures/76593`).** Key figures, **Topics needing attention** (softmax, Xavier/Kaiming initialization), the timeline with A to D bars. Click **Verified by Lecturer** and **Pin Mandatory** on a question; mention that the next student sees the verified badge.
-8. **Privacy close.** Everything personal stays in the browser; the backend sees anonymous attempts and, to process a recording, the signed playlist link only in memory.
-9. **Optional live import (needs live mode).** In the dashboard, **Import lecture** with `https://live.rbg.tum.de/w/WiSe24ItP/54741` (a 163 s public recording): it completes in about 35 s with transcript, slide notes and a question. A full 2-hour lecture takes 5 to 7 minutes (first chunk after 2 to 3).
+7. **Lecturer view (dashboard, `/lectures/54307`).** Key figures, **Topics needing attention** (matching catch blocks, exception propagation), the timeline with A to D bars. Click **Verified by Lecturer** and **Pin Mandatory** on a question; mention that the next student sees the verified badge.
+8. **Lecturer consent (dashboard, `/courses`).** Only courses whose lecturer turned quizzes on are processed. Show the switch for Introduction to Programming; a recording of any other course gets "Quizzes aren't enabled for this course yet" in the extension, and nothing of it is downloaded or sent to the AI.
+9. **Privacy close.** Everything personal stays in the browser; the backend sees anonymous attempts and, to process a recording, the signed playlist link only in memory.
+10. **Optional live import (needs live mode).** In the dashboard, **Import lecture** with `https://live.rbg.tum.de/w/WiSe24ItP/54741` (a 163 s public recording): it completes in about 35 s with transcript, slide notes and a question. A full 2-hour lecture takes 5 to 7 minutes (first chunk after 2 to 3).
 
 Fallback if Wi-Fi or AWS fail: set `MOCK_AWS=true` in `backend/.env` and restart the backend. Steps 1 to 4, 6 (review/export) and 7 work from the seeded data; explain, retry rephrasing and practice then come from the mock provider. The video itself still streams from TUM Live.
 
@@ -86,14 +87,14 @@ Fallback if Wi-Fi or AWS fail: set `MOCK_AWS=true` in `backend/.env` and restart
 | M4 Next.js lecturer dashboard | passing | client regen without diff; typecheck, format, lint, build |
 | M5 Extension messaging, popup, welcome tab | passing | compile, format, lint, Chrome and Firefox builds |
 | M6 Player integration, overlays, rewatch, explain, summary | passing | headless Chrome E2E on TUM Live, 130 unit tests |
-| M7 End-to-end integration | passing | live ingest of 76593, Playwright 14/14 on TUM Live, `e2e_check` 24/24 against real Bedrock |
+| M7 End-to-end integration | passing | live ingest of a full 2-hour lecture, Playwright 14/14 on TUM Live, `e2e_check` 24/24 against real Bedrock |
 | M8 Polish, anti-stub audit, secret scan, final checks | passing | this handover; checks below |
 
 Final checks for M8: backend `ruff format --check`, `ruff check`, `pytest -q` (440 passed); frontend `typecheck`, `check-format`, `lint`, `build`; extension `compile`, `check-format`, `lint`, `build`, `build:firefox`, `npm test` (130 passed); both API clients regenerated without changes; `git log -p` secret scan empty.
 
 ## Known limitations
 
-- **Amazon Transcribe was denied at first.** The preflight found `transcribe:StartTranscriptionJob` denied for the team IAM user, so the pipeline got a complete local [faster-whisper](https://github.com/SYSTRAN/faster-whisper) provider (`TRANSCRIPTION_PROVIDER=whisper`, Metal on Apple Silicon: 25 minutes of audio in about 80 s). The organisers granted Transcribe later in the night; `backend/.env` now uses `TRANSCRIPTION_PROVIDER=aws`, and the demo data of 76593 comes from a Transcribe run. Keep `whisper` as the fallback if access is revoked.
+- **Amazon Transcribe was denied at first.** The preflight found `transcribe:StartTranscriptionJob` denied for the team IAM user, so the pipeline got a complete local [faster-whisper](https://github.com/SYSTRAN/faster-whisper) provider (`TRANSCRIPTION_PROVIDER=whisper`, Metal on Apple Silicon: 25 minutes of audio in about 80 s). The organisers granted Transcribe later in the night; `backend/.env` now uses `TRANSCRIPTION_PROVIDER=aws`; the demo data of 54307 comes from a local faster-whisper run. Keep `whisper` as the fallback if access is revoked.
 - **Claude models for team01.** Of the `eu.*` inference profiles only `eu.anthropic.claude-haiku-5-5` (Claude) and the Amazon Nova models are allowed; Sonnet, Opus and Haiku 4.5 return AccessDenied and Claude 3.x is end-of-life. Haiku 5.5 is primary (no `temperature`, it is deprecated there), `eu.amazon.nova-pro-v1:0` the fallback on access errors or repeated throttling.
 - **Signed playlist URLs.** TUM Live's `playlistUrl` carries a 7-hour JWT with the viewer's TUM Live user ID. The extension forwards it (only https `.m3u8` on `live.rbg.tum.de` / `tum.live`) so login-only courses can be processed; the backend holds it in memory only while the job is queued or running (at most 7 hours), never stores or logs it, and redacts tokens from errors. The backend cannot prove that a client URL belongs to the stream it claims. Dashboard imports have no signed URLs, so they work only for public recordings.
 - **No login on the dashboard** (prototype scope): put it behind access control before exposing it.

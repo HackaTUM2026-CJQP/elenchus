@@ -21,7 +21,7 @@ TUM Live is served at both `live.rbg.tum.de` and `tum.live`; handle both.
 The fields we use:
 
 - `stream`: `id`, `displayName`, `start` and `end` (ISO timestamps), `recording`, `liveNow`, `ended`, and `duration` in seconds (missing until the recording has been processed).
-- `course`: `id`, `name` (for example "Introduction to Deep Learning (IN2346)"), `slug`, `year`, `term` (`"W"` or `"S"`).
+- `course`: `id`, `name` (for example "Introduction to Programming (CIT5230000)"), `slug`, `year`, `term` (`"W"` or `"S"`).
 - `views[]`: one HLS playlist (`playlistUrl`) per `kind` (`WATCH_VIEW_KIND_COMBINED`, `_PRESENTATION`, `_CAMERA`). The lecture hall's settings can leave only one view, and the list is empty when nothing can be played.
 - `defaultLayout`: the layout the page opens with, a `WATCH_LAYOUT_*` value (`COMBINED`, `PRESENTATION`, `CAMERA` or `SPLIT`). It is not a view kind, so don't look up a view by it. `splitAvailable` says whether the split layout can be offered.
 - `subtitleLanguages`: the languages `GET /api/v2/streams/{slug}/{streamId}/subtitles/{lang}` has subtitles for. Empty means there is no transcript.

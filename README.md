@@ -41,7 +41,9 @@ All of them are ignored by git; only the `.env.example` files are tracked and th
 
 ## Workflow A: instant demo without AWS
 
-Everything runs locally with deterministic mock providers and two seeded lectures ([Introduction to Deep Learning, stream 76593](https://live.rbg.tum.de/w/950942542/76593) and [iLab info event, stream 75078](https://live.rbg.tum.de/w/ilab_info/75078)), including questions, pause points and anonymous answer statistics. No AWS account is needed.
+Everything runs locally with deterministic mock providers and one seeded lecture ([Introduction to Programming, W06U04 Error handling, stream 54307](https://live.rbg.tum.de/w/WiSe24ItP/54307)), including questions, pause points and anonymous answer statistics. No AWS account is needed.
+
+Only courses whose lecturer agreed are processed (`courses.allowed_for_processing`). The migrations approve Introduction to Programming (CIT5230000), WS 2024/25, the one course we have that agreement for. For every other course the backend answers 403: it downloads, transcribes and sends nothing to the AI, and shows students nothing. It only records the course itself, so the course's lecturer can turn quizzes on under **Courses** in the dashboard.
 
 1. Start PostgreSQL on port 5433:
 
@@ -69,7 +71,7 @@ Everything runs locally with deterministic mock providers and two seeded lecture
    npm run dev                # http://localhost:3000
    ```
 
-4. Build and load the extension (see [Extension](#extension)), then open https://live.rbg.tum.de/w/950942542/76593 and play the video. The recording starts with about 25 minutes of dead air, so the first quiz pauses the player at about 46:00 (seek to 45:50 to get there quickly).
+4. Build and load the extension (see [Extension](#extension)), then open https://live.rbg.tum.de/w/WiSe24ItP/54307 and play the video. The first quiz pauses the player at about 20:15 (seek to 20:00 to get there quickly).
 
 `seed_demo` replaces only the demo lectures; `uv run python -m scripts.seed_demo --help` lists its options.
 
@@ -106,7 +108,7 @@ The backend downloads the recording's audio and slides with ffmpeg, transcribes 
 
 2. Start the backend and dashboard as in Workflow A (skip `seed_demo` if you only want live data).
 
-3. Open **any** TUM Live recording with the extension installed. The extension sends the recording's identifiers, title, duration, TUM Live's speech pauses and the views' **signed playlist URLs** to `POST /api/lectures/ingest`. Because those URLs carry the student's access token, recordings of **login-only courses work too**. The backend uses them only in memory for ffmpeg, never stores or logs them, and accepts only `live.rbg.tum.de` / `tum.live` hosts. Cookies and session data never leave the browser.
+3. Open a TUM Live recording of an approved course with the extension installed (any other course shows "Quizzes aren't enabled for this course yet" until its lecturer turns them on). The extension sends the recording's identifiers, title, duration, TUM Live's speech pauses and the views' **signed playlist URLs** to `POST /api/lectures/ingest`. Because those URLs carry the student's access token, recordings of **login-only courses work too**. The backend uses them only in memory for ffmpeg, never stores or logs them, and accepts only `live.rbg.tum.de` / `tum.live` hosts. Cookies and session data never leave the browser.
 
    Alternatively, import a **public** recording in the dashboard (**Import lecture**, paste `https://live.rbg.tum.de/w/<course>/<streamId>`, optionally attach the slides PDF). Without the extension's signed URLs, the backend can only fetch recordings TUM Live serves anonymously; private ones end as `failed` with a clear message.
 
