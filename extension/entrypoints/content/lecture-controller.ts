@@ -32,6 +32,7 @@ import {
   nextQuizAfter,
   planQuizzes,
   quizCrossed,
+  upcomingQuizzes,
   type PlannedQuiz,
 } from "@/lib/quiz/scheduler";
 import {
@@ -59,7 +60,7 @@ import type { RecordingRef } from "@/lib/tum-live";
 import { fetchWatchInfo, type WatchInfo } from "@/lib/tum-live-watch";
 
 import type { MediaEventName, PlayerRef, PlayerTracker } from "./player";
-import type { ContentActions, ContentState, Store } from "./store";
+import type { ContentActions, ContentState, QuizMarker, Store } from "./store";
 
 /** First poll while the backend works on the lecture; grows by
  * {@link POLL_BACKOFF} up to {@link POLL_MAX_MS}. */
@@ -139,6 +140,7 @@ export class LectureController implements ContentActions {
       session: this.session,
       quizData: null,
       courseNotEnabled: false,
+      quizMarkers: [],
     });
     this.cleanups.push(
       watchSettings((settings) => this.applySettings(settings)),
@@ -189,6 +191,7 @@ export class LectureController implements ContentActions {
       summaryOpen: false,
       quizData: null,
       courseNotEnabled: false,
+      quizMarkers: [],
     });
   }
 
@@ -326,6 +329,7 @@ export class LectureController implements ContentActions {
   private stopForDisabledCourse(): void {
     this.quizData = null;
     this.plan = [];
+    this.publishMarkers();
     this.clearPreciseTimer();
     this.store.set({ courseNotEnabled: true });
     if (this.store.get().quiz) {
@@ -385,18 +389,22 @@ export class LectureController implements ContentActions {
   }
 
   private replan(): void {
+    this.plan = this.computePlan();
+    this.publishMarkers();
+  }
+
+  private computePlan(): PlannedQuiz[] {
     const data = this.quizData;
     const settings = this.settings;
     if (!data || !settings) {
-      this.plan = [];
-      return;
+      return [];
     }
     const video = this.player.player?.video;
     const playerEnd =
       video && Number.isFinite(video.duration)
         ? video.duration + this.startOffsetSec
         : null;
-    this.plan = planQuizzes({
+    return planQuizzes({
       breakSlots: data.break_slots,
       questions: data.questions,
       speechStartSec: data.speech_start_sec,
@@ -413,6 +421,25 @@ export class LectureController implements ContentActions {
   /** Plan entries that may still pause the video on this page. */
   private triggerablePlan(): PlannedQuiz[] {
     return this.plan.filter((quiz) => !this.closedBlocks.has(quiz.blockId));
+  }
+
+  /** Shows the plan on the progress bar (see `progress-markers.ts`): every
+   * quiz while quizzes are on, marked upcoming while it can still pause the
+   * video. */
+  private publishMarkers(): void {
+    const upcoming = new Set(
+      upcomingQuizzes(this.triggerablePlan()).map((quiz) => quiz.blockId),
+    );
+    const offset = this.startOffsetSec;
+    const markers: QuizMarker[] = this.enabled
+      ? this.plan.map((quiz) => ({
+          atSec: quiz.timeSec - offset,
+          upcoming: upcoming.has(quiz.blockId),
+        }))
+      : [];
+    if (!sameMarkers(this.store.get().quizMarkers, markers)) {
+      this.store.set({ quizMarkers: markers });
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -893,6 +920,7 @@ export class LectureController implements ContentActions {
     }
     this.closedBlocks.add(quiz.blockId);
     this.setQuiz(null);
+    this.publishMarkers();
     const paused = this.pausedVideos;
     this.pausedVideos = [];
     this.player.player?.container.focus({ preventScroll: true });
@@ -1036,4 +1064,17 @@ export class LectureController implements ContentActions {
       score: computeLectureScore(this.session),
     };
   }
+}
+
+function sameMarkers(
+  a: readonly QuizMarker[],
+  b: readonly QuizMarker[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (marker, i) =>
+        marker.atSec === b[i]!.atSec && marker.upcoming === b[i]!.upcoming,
+    )
+  );
 }

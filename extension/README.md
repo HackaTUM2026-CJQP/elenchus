@@ -40,8 +40,9 @@ the build also derives the manifest's `host_permissions` from it.
   `.video-js` element (so it stays visible in fullscreen);
   `lecture-controller.ts` loads the lecture, plans the quizzes, pauses the
   player at break slots and runs the quiz flow; `player.ts` finds and
-  re-finds the Video.js player; `quiz-overlay.tsx`, `back-to-quiz-pill.tsx`
-  and `lecture-summary.tsx` are the overlays.
+  re-finds the Video.js player; `progress-markers.ts` marks the quizzes on
+  its progress bar; `quiz-overlay.tsx`, `back-to-quiz-pill.tsx` and
+  `lecture-summary.tsx` are the overlays.
 
 ## Shared modules (`lib/`)
 
