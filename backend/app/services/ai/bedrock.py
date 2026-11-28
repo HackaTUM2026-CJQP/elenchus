@@ -18,11 +18,14 @@ and questions, rephrasing, weak-spot practice and explanations.
   enforced while decoding and the answer is a JSON text. Nova Pro has no
   structured output, so it gets the schema as a tool's `inputSchema` and
   `toolChoice` forcing the call; the answer is the tool input. Neither
-  schema can say everything (four distinct options, times inside the chunk,
-  no repeated questions), so every item is still validated with the Pydantic
+  schema can say everything (distinct answers, times inside the chunk, no
+  repeated questions), so every item is still validated with the Pydantic
   output models plus bounds checks. Invalid items are dropped; when too few
   valid ones remain, one repair retry feeds the problems back to the model,
   and the better of both answers wins.
+- Questions come back as a correct answer and three distractors, never as an
+  option order: where the answer goes is decided when they are stored
+  (`arrange_options`).
 - Explanations are free text: only `text` content blocks are joined into the
   answer; `reasoningContent` and other blocks are ignored.
 """
@@ -44,7 +47,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
-from app.models import OPTION_COUNT, Language
+from app.models import Language
 from app.services.ai import prompts
 from app.services.ai.base import (
     AIProvider,
@@ -307,19 +310,15 @@ class BedrockAIProvider(AIProvider):
     def rephrase_question(
         self, question: QuestionToRephrase, context: LectureContext, language: Language
     ) -> RephrasedQuestion:
-        original_index = question.correct_option_index
-        target = random.SystemRandom().choice(
-            [index for index in range(OPTION_COUNT) if index != original_index]
-        )
         lecture = context.lecture
         if lecture.language != language:
             context = _with_language(context, language)
         return self._ask_structured(
             task="rephrased question",
             system=prompts.rephrase_system(language),
-            content=[{"text": prompts.rephrase_prompt(question, context, target)}],
+            content=[{"text": prompts.rephrase_prompt(question, context)}],
             output=REPHRASED_QUESTION,
-            parse=lambda data: parse_rephrased(data, question, target),
+            parse=lambda data: parse_rephrased(data, question),
             max_tokens=MAX_TOKENS_REPHRASE,
             temperature=TEMPERATURE_REPHRASE,
         )
@@ -751,27 +750,24 @@ def _validate[M: BaseModel](
     if not isinstance(item, dict):
         return None, f"{label}: expected an object"
     try:
-        return model.model_validate(_clean_options(item)), None
+        return model.model_validate(_clean_labels(item)), None
     except ValidationError as error:
         return None, f"{label}: {_short_validation(error)}"
 
 
-def _clean_options(item: dict[str, Any]) -> dict[str, Any]:
-    """Remove "A) " style labels the model put in front of every option."""
-    options = item.get("options")
-    if (
-        isinstance(options, list)
-        and options
-        and all(
-            isinstance(option, str) and _OPTION_LABEL_RE.match(option)
-            for option in options
-        )
+def _clean_labels(item: dict[str, Any]) -> dict[str, Any]:
+    """Remove "A) " style labels the model put in front of every answer."""
+    correct, distractors = item.get("correct_answer"), item.get("distractors")
+    if not isinstance(distractors, list) or not all(
+        isinstance(answer, str) and _OPTION_LABEL_RE.match(answer)
+        for answer in [correct, *distractors]
     ):
-        return {
-            **item,
-            "options": [_OPTION_LABEL_RE.sub("", option) for option in options],
-        }
-    return item
+        return item
+    return {
+        **item,
+        "correct_answer": _OPTION_LABEL_RE.sub("", str(correct)),
+        "distractors": [_OPTION_LABEL_RE.sub("", str(d)) for d in distractors],
+    }
 
 
 def _normalized(text: str) -> str:
@@ -874,9 +870,7 @@ def parse_chunk_plan(data: dict[str, Any], context: ChunkContext) -> Parsed[Chun
             f"{context.max_questions} are needed"
         )
     return Parsed(
-        value=ChunkPlan(
-            break_slots=slots, questions=balance_answer_positions(questions)
-        ),
+        value=ChunkPlan(break_slots=slots, questions=questions),
         problems=problems,
         acceptable=len(questions) >= context.min_questions,
         usable=bool(questions),
@@ -896,7 +890,7 @@ def parse_weak_spot_questions(
     if len(questions) < count:
         problems.append(f"only {len(questions)} valid question(s); {count} are needed")
     return Parsed(
-        value=balance_answer_positions(questions[:count]),
+        value=questions[:count],
         problems=problems,
         acceptable=len(questions) >= count,
         usable=bool(questions),
@@ -904,38 +898,8 @@ def parse_weak_spot_questions(
     )
 
 
-def balance_answer_positions[Q: QuestionDraft](
-    questions: Sequence[Q], rng: random.Random | None = None
-) -> list[Q]:
-    """Shuffle each question's options so the correct answers spread evenly
-    over A-D: models tend to put most of them first, which students learn to
-    exploit. Distractors are shuffled too."""
-    rng = rng or random.SystemRandom()
-    targets: list[int] = []
-    while len(targets) < len(questions):
-        block = list(range(OPTION_COUNT))
-        rng.shuffle(block)
-        targets += block
-    balanced = []
-    for question, target in zip(questions, targets, strict=False):
-        correct = question.options[question.correct_option_index]
-        options = [
-            option
-            for index, option in enumerate(question.options)
-            if index != question.correct_option_index
-        ]
-        rng.shuffle(options)
-        options.insert(target, correct)
-        balanced.append(
-            question.model_copy(
-                update={"options": options, "correct_option_index": target}
-            )
-        )
-    return balanced
-
-
 def parse_rephrased(
-    data: dict[str, Any], original: QuestionToRephrase, target_index: int
+    data: dict[str, Any], original: QuestionToRephrase
 ) -> Parsed[RephrasedQuestion]:
     draft, problem = _validate(RephrasedQuestion, data, "answer")
     if draft is None:
@@ -950,36 +914,17 @@ def parse_rephrased(
         for index, option in enumerate(original.options)
         if index != original.correct_option_index
     }
-    reused = [
-        option
-        for index, option in enumerate(draft.options)
-        if index != draft.correct_option_index
-        and _normalized(option) in old_distractors
-    ]
+    reused = [d for d in draft.distractors if _normalized(d) in old_distractors]
     if len(reused) > 1:
         problems.append(
             "most distractors are reused from the original; write fresh ones"
         )
-    draft = _move_correct_option(draft, target_index)
     return Parsed(
         value=draft,
         problems=problems,
         acceptable=not problems,
         usable=True,
         score=2 - len(problems),
-    )
-
-
-def _move_correct_option(question: RephrasedQuestion, target: int) -> RephrasedQuestion:
-    """Put the correct option at `target` (swapping), so the answer's
-    position always differs from the original question's."""
-    current = question.correct_option_index
-    if current == target:
-        return question
-    options = list(question.options)
-    options[current], options[target] = options[target], options[current]
-    return question.model_copy(
-        update={"options": options, "correct_option_index": target}
     )
 
 

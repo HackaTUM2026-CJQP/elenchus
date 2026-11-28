@@ -62,6 +62,7 @@ from app.services.ai.base import (
     LectureInfo,
     QuestionDraft,
     SlideNote,
+    arrange_options,
 )
 from app.services.context import MAX_UPLOADED_TEXT_CHARS, truncate
 from app.services.errors import (
@@ -955,6 +956,7 @@ def _store_plan(lecture_id: UUID, chunk: Chunk, result: _ChunkResult) -> None:
                     for slot in result.break_slots
                 ],
             )
+            arranged = arrange_options(result.questions)
             cursor.executemany(
                 """
                 INSERT INTO questions (
@@ -971,12 +973,14 @@ def _store_plan(lecture_id: UUID, chunk: Chunk, result: _ChunkResult) -> None:
                         question.answer_timestamp_sec,
                         question.topic_tag,
                         question.question_text,
-                        Jsonb(question.options),
-                        question.correct_option_index,
+                        Jsonb(options),
+                        correct_option_index,
                         question.explanation,
                         question.importance_score,
                     )
-                    for question in result.questions
+                    for question, (options, correct_option_index) in zip(
+                        result.questions, arranged, strict=True
+                    )
                 ],
             )
         conn.execute(
