@@ -4,6 +4,8 @@
 
 Built for **HackaTUM 2026 (Reply Challenge)**, **Elenchus** tackles a core challenge at TUM: roughly 80% of students watch lecture recordings online via TUM Live rather than attending in person, often losing focus after 20–25 minutes. Instead of letting recordings play passively, our system intelligently pauses at natural speech and topic breaks to test understanding, explain confusing moments on demand, and show lecturers exactly where students struggle.
 
+[Download for Chrome](https://github.com/HackaTUM2026-CJQP/reply-challenge/releases/download/v1.0.0/elenchus-0.1.0-chrome.zip)
+
 ---
 
 ## Key Features
