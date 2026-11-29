@@ -1,0 +1,40 @@
+# Public https front of the Elenchus backend. The backend has no login, so
+# only the routes the browser extension calls are forwarded; the dashboard's
+# routes (course approval, question edits and deletes, lecture lists,
+# analytics, slide uploads) and /docs stay unreachable from the internet.
+{$SITE_ADDRESS} {
+	encode gzip
+
+	@get_allowed {
+		method GET
+		path_regexp ^/api/(health|lectures/[^/]+/quiz-data)$
+	}
+	@post_allowed {
+		method POST
+		path_regexp ^/api/(lectures/ingest|lectures/[^/]+/(weak-spot-questions|explain)|questions/[^/]+/(rephrase|attempts|feedback))$
+	}
+	@delete_allowed {
+		method DELETE
+		path_regexp ^/api/questions/[^/]+/feedback$
+	}
+	@preflight {
+		method OPTIONS
+		path /api/*
+	}
+
+	handle @get_allowed {
+		reverse_proxy backend:80
+	}
+	handle @post_allowed {
+		reverse_proxy backend:80
+	}
+	handle @delete_allowed {
+		reverse_proxy backend:80
+	}
+	handle @preflight {
+		reverse_proxy backend:80
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

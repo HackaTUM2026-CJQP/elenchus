@@ -1,0 +1,74 @@
+Elenchus for Chrome
+===================
+
+Version @VERSION@
+
+Elenchus pauses TUM Live lecture recordings at natural breaks and asks you a
+few short active-recall questions about what you just watched.
+
+Works in Chrome, Edge, Brave and other Chromium browsers on desktop.
+No account and no local server needed: the extension talks to the hosted
+Elenchus backend at @BACKEND_URL@.
+
+
+Install (2 minutes)
+-------------------
+
+1. Unzip elenchus-@VERSION@-chrome.zip. You get a folder named
+   "elenchus-@VERSION@-chrome" with a file called manifest.json inside.
+   Move that folder somewhere it can stay (e.g. Documents). Chrome
+   loads the extension from that folder every time, so don't delete it.
+
+2. Open chrome://extensions (Edge: edge://extensions).
+
+3. Turn on "Developer mode" (top right; in Edge on the left).
+
+4. Click "Load unpacked" and select the "elenchus-@VERSION@-chrome" folder
+   (the one that directly contains manifest.json).
+
+5. Optional: click the puzzle-piece icon in the toolbar and pin Elenchus.
+
+A welcome tab opens after installing.
+
+
+Try it
+------
+
+Open a recording of "Introduction to Programming" (CIT5230000) on TUM Live,
+for example:
+
+    https://live.rbg.tum.de/w/WiSe24ItP/53092   (W02U04 Arrays)
+
+Press play. Coloured markers on the progress bar show where the quizzes are;
+the video pauses at each one. The Elenchus toolbar button shows your settings
+and accuracy for the open lecture.
+
+Only courses whose lecturer has approved Elenchus get quizzes. For other
+courses the extension says that quizzes are not enabled.
+
+
+Update to a new version
+-----------------------
+
+Replace the contents of your folder with the new version's files, then click
+the reload icon on the Elenchus card in chrome://extensions and reload the
+TUM Live tab. Keeping the same folder keeps your quiz progress.
+
+
+Uninstall
+---------
+
+chrome://extensions -> Elenchus -> Remove. Then delete the folder.
+
+
+Privacy
+-------
+
+Your quiz progress and settings stay in your browser. To prepare a lecture,
+the extension sends the backend which recording you opened (course and stream
+ID, title, duration) and TUM Live's temporary video links for it; the backend
+uses those links only in memory and never stores them. "Explain what just
+happened" sends the current video frame. Answers and question feedback are
+anonymous (a hashed install ID) and are not sent at all when "Share anonymous
+stats" is off in the toolbar popup. Your TUM Live login, cookies and password
+never leave the browser.
