@@ -18,6 +18,10 @@ ext="$(git -C "$here" rev-parse --show-toplevel)/extension"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
+if [ -n "$(git -C "$ext" status --porcelain -- .)" ]; then
+  echo "Warning: extension/ has uncommitted changes; they go into the zip." >&2
+fi
+
 # A production build (other WXT modes bundle React's development build).
 rsync -a --exclude /node_modules --exclude /.output --exclude /.wxt \
   --exclude '/.env*' "$ext/" "$stage/extension/"
@@ -25,7 +29,7 @@ ln -s "$ext/node_modules" "$stage/extension/node_modules"
 printf 'WXT_BACKEND_URL=%s\n' "$backend_url" > "$stage/extension/.env"
 (cd "$stage/extension" && npx wxt build)
 
-version="$(node -p "require('$ext/package.json').version")"
+version="$(cd "$ext" && node -p 'require("./package.json").version')"
 name="elenchus-$version-chrome"
 mkdir -p "$stage/zip" "$ext/.output"
 cp -R "$stage/extension/.output/chrome-mv3" "$stage/zip/$name"

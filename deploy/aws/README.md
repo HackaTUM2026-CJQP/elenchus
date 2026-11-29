@@ -39,12 +39,13 @@ endpoint, add it to `Caddyfile`** and deploy, or the hosted extension gets a
 ## Deploy a new backend version
 
 ```sh
-deploy/aws/deploy.sh              # backend of origin/main
-deploy/aws/deploy.sh my-branch    # or any other ref
+deploy/aws/deploy.sh              # origin/main
+deploy/aws/deploy.sh my-branch    # origin/my-branch (push it first), or any other ref
 ```
 
-It copies the ref's `backend/`, `compose.yml` and `Caddyfile` to the server
-(keeping its `.env` files) and runs `docker compose up --build -d --wait`.
+It copies the ref's `backend/`, `deploy/aws/compose.yml` and
+`deploy/aws/Caddyfile` to the server (keeping its `.env` files) and runs
+`docker compose up --build -d --wait`.
 The backend applies pending migrations on start. SSH needs
 `~/.ssh/team01-elenchus.pem` and your IP in the security group:
 
@@ -64,7 +65,8 @@ npm run build:api-client   # from the deployed ref's backend; see "API clients" 
 ../deploy/aws/package-extension.sh
 ```
 
-It makes a production build of a copy of `extension/` with
+It makes a production build of a copy of your `extension/` working tree
+(it warns when that has uncommitted changes, which would go into the zip) with
 `WXT_BACKEND_URL=https://35-157-177-131.sslip.io` and writes
 `extension/.output/elenchus-<version>-chrome.zip`, which holds the
 `elenchus-<version>-chrome` folder and [INSTALL.txt](INSTALL.txt) (install with
@@ -74,8 +76,8 @@ own unpacked build in `.output/chrome-mv3` stay untouched.
 
 ## Set up a new instance
 
-With the team's AWS credentials (the keys in `backend/.env` work) and
-`AWS_REGION=eu-central-1`:
+From the repo root, with the team's AWS credentials (the keys in
+`backend/.env` work) and `AWS_REGION=eu-central-1`:
 
 ```sh
 aws ec2 create-key-pair --key-name team01-elenchus --key-type ed25519 \

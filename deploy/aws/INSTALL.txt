@@ -1,5 +1,7 @@
-Elenchus @VERSION@ for Chrome
-=========================
+Elenchus for Chrome
+===================
+
+Version @VERSION@
 
 Elenchus pauses TUM Live lecture recordings at natural breaks and asks you a
 few short active-recall questions about what you just watched.
