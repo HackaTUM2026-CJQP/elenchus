@@ -42,7 +42,6 @@ import {
   emptyLectureSession,
   finishQuizBlock,
   getLectureSession,
-  markSummaryShown,
   recordAnswer,
   recordQuestionFeedback,
   resetQuizProgress,
@@ -1096,20 +1095,11 @@ export class LectureController implements ContentActions {
     }));
   }
 
-  /** At the end of the recording the summary opens by itself, once per
-   * lecture, when the student answered anything. */
+  /** Every time the recording reaches its end the summary opens by itself,
+   * when the student answered anything. */
   private openSummaryAtEnd(): void {
-    if (
-      this.session.summaryShownAt !== null ||
-      Object.keys(this.session.answers).length === 0
-    ) {
-      return;
-    }
-    if (this.openSummary()) {
-      void markSummaryShown(this.ref.tumStreamId).then(
-        (session) => this.applySession(session),
-        (error: unknown) => console.error("Could not save progress:", error),
-      );
+    if (Object.keys(this.session.answers).length > 0) {
+      this.openSummary();
     }
   }
 

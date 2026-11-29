@@ -71,8 +71,6 @@ export interface LectureSession {
   rephrases: Record<string, RephraseOut>;
   /** Student's optional thumbs-up / thumbs-down feedback per question ID. */
   feedback: Record<string, QuestionFeedbackRecord>;
-  /** When the end-of-lecture summary opened by itself, so it does so once. */
-  summaryShownAt: number | null;
   updatedAt: number;
 }
 
@@ -103,7 +101,6 @@ export function emptyLectureSession(tumStreamId: number): LectureSession {
     retries: {},
     rephrases: {},
     feedback: {},
-    summaryShownAt: null,
     updatedAt: 0,
   };
 }
@@ -133,8 +130,6 @@ function normalizeSession(tumStreamId: number, raw: unknown): LectureSession {
       typeof value.feedback === "object" && value.feedback
         ? value.feedback
         : {},
-    summaryShownAt:
-      typeof value.summaryShownAt === "number" ? value.summaryShownAt : null,
     updatedAt: typeof value.updatedAt === "number" ? value.updatedAt : 0,
   };
 }
@@ -269,17 +264,10 @@ export function clearQuestionFeedback(
   });
 }
 
-export function markSummaryShown(tumStreamId: number): Promise<LectureSession> {
-  return updateLectureSession(tumStreamId, (session) => {
-    session.summaryShownAt ??= Date.now();
-  });
-}
-
 /**
  * Starts the lecture's quizzes over: forgets the quiz blocks, the answers,
- * the retries, the rephrased variants (so "Retry mistakes" words a mistake
- * freshly again) and that the summary opened, so every quiz pauses the video
- * again and the summary opens again at the end. Keeps only the question
+ * the retries and the rephrased variants (so "Retry mistakes" words a mistake
+ * freshly again), so every quiz pauses the video again. Keeps only the question
  * feedback: the lecturer still has those votes, which are taken back one by
  * one. The lecturer's anonymous stats keep only an install's first answer,
  * so answering again doesn't count twice.
