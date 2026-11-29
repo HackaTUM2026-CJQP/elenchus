@@ -486,7 +486,6 @@ describe("LectureController and starting the quizzes over", () => {
     const session = await getLectureSession(REF.tumStreamId);
     expect(session.blocks).toEqual([]);
     expect(session.answers).toEqual({});
-    expect(session.summaryShownAt).toBeNull();
     expect(controller.snapshot().score.asked).toBe(0);
     expect(store.get().quizMarkers).toEqual([
       { atSec: 1200, state: "upcoming" },
@@ -595,6 +594,98 @@ describe("LectureController and starting the quizzes over", () => {
     expect(store.get().summaryOpen).toBe(false);
     expect(player.seek).toHaveBeenCalledWith(0);
     expect(video.play).toHaveBeenCalled();
+  });
+});
+
+describe("LectureController and the summary at the end of the recording", () => {
+  let store: Store<ContentState>;
+  let controller: LectureController;
+  let onMediaEvent: (name: MediaEventName, video: HTMLVideoElement) => void;
+  let video: HTMLVideoElement;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    fakeBrowser.reset();
+    send.mockReset();
+    answer({
+      ingest: [{ ok: true, data: {} }],
+      getQuizData: [{ ok: true, data: quizData() }],
+      submitAttempt: [{ ok: true, data: {} }],
+    });
+    store = createStore<ContentState>({ ...initialContentState });
+    video = {
+      currentTime: 0,
+      duration: 3600,
+      paused: false,
+      ended: false,
+      playbackRate: 1,
+    } as unknown as HTMLVideoElement;
+    const player = {
+      player: { video, container: { focus: () => {} } },
+      subscribe: (listener: PlayerListener) => {
+        onMediaEvent = listener.onMediaEvent ?? (() => {});
+        return () => {};
+      },
+      pauseAll: vi.fn(() => []),
+      play: vi.fn(),
+      seek: vi.fn(),
+      allVideos: () => [video],
+    } as unknown as PlayerTracker;
+    controller = new LectureController(REF, store, player);
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  afterEach(() => {
+    controller.dispose();
+    vi.useRealTimers();
+  });
+
+  /** Seeks to `fromSec`, presses play and watches to the end. */
+  async function watchToEnd(fromSec: number) {
+    Object.assign(video, { ended: false, currentTime: fromSec });
+    onMediaEvent("seeking", video);
+    onMediaEvent("play", video);
+    for (const second of [fromSec + 1, 3599, 3600]) {
+      video.currentTime = second;
+      onMediaEvent("timeupdate", video);
+    }
+    Object.assign(video, { ended: true });
+    onMediaEvent("ended", video);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  async function answerTheQuiz() {
+    onMediaEvent("seeking", video);
+    for (const second of [1197, 1198.5, 1200, 1201.5]) {
+      video.currentTime = second;
+      onMediaEvent("timeupdate", video);
+    }
+    controller.answer(0);
+    controller.next();
+    controller.continueWatching();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it("opens again every time the student reaches the end", async () => {
+    await answerTheQuiz();
+
+    await watchToEnd(3500);
+    expect(store.get().summaryOpen).toBe(true);
+
+    // Going back and playing on closes it; the end opens it again.
+    await watchToEnd(3000);
+    expect(store.get().summaryOpen).toBe(true);
+
+    controller.closeSummary();
+    await watchToEnd(3500);
+    expect(store.get().summaryOpen).toBe(true);
+  });
+
+  it("stays closed while nothing was answered", async () => {
+    await watchToEnd(3500);
+
+    expect(store.get().summaryOpen).toBe(false);
   });
 });
 
