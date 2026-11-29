@@ -151,6 +151,8 @@ All statistics are anonymous. The dashboard has no login: do not expose it publi
 
 ## Production deployment (AWS eu-central-1)
 
+**Hosted backend:** the extension build students get talks to https://35-157-177-131.sslip.io, one EC2 instance with PostgreSQL, the backend and Caddy (TLS, and only the extension's routes are public). [deploy/aws/README.md](deploy/aws/README.md) covers deploying a new version (`deploy/aws/deploy.sh`), packaging the extension zip (`deploy/aws/package-extension.sh`), setting up a new instance and tearing it down. When the extension starts calling another endpoint, add it to `deploy/aws/Caddyfile`.
+
 `docker-compose.prod.yml` runs the same three services for a server:
 
 ```sh

@@ -1,0 +1,77 @@
+# Elenchus backend on one EC2 instance: PostgreSQL (no published port), the
+# FastAPI backend (no published port) and Caddy, which terminates TLS with a
+# Let's Encrypt certificate and forwards only the routes the extension uses.
+# deploy.sh copies this file to /opt/elenchus on the server; see README.md.
+#
+#   docker compose up --build -d
+name: elenchus
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reply_challenge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-reply_challenge}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: always
+    logging: *logging
+
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - path: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-reply_challenge}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-reply_challenge}
+    volumes:
+      - whisper_models:/code/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /code/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/api/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: always
+    logging: *logging
+
+  caddy:
+    image: caddy:2.10
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    restart: always
+    logging: *logging
+
+volumes:
+  db_data:
+  whisper_models:
+  caddy_data:
+  caddy_config:
