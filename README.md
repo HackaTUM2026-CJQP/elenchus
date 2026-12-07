@@ -34,7 +34,7 @@ Built for **HackaTUM 2026 (Reply Challenge)**, **Elenchus** tackles a core chall
 
 ## System Architecture
 
-The platform connects a privacy-first browser extension, a Python/PostgreSQL ingestion engine, a Next.js lecturer dashboard, and AWS AI services in `eu-central-1`:
+The platform connects a privacy-first browser extension, a Python/PostgreSQL ingestion engine, a Next.js lecturer dashboard, and AI models that run locally: **Whisper** for speech-to-text and a vision language model on **Ollama** for slides, questions and explanations. No lecture audio or student question leaves the machine that runs the backend. Amazon Transcribe and Bedrock in `eu-central-1` remain available as an alternative (`TRANSCRIPTION_PROVIDER=aws`, `AI_PROVIDER=bedrock`); the diagram below shows that AWS variant.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
@@ -43,8 +43,8 @@ The platform connects a privacy-first browser extension, a Python/PostgreSQL ing
 
 ### How the AI Pipeline Works
 - **Dead-Air Trimming & Chunking:** Using TUM Live's `silences` metadata, pre-lecture waiting time is trimmed and the recording is split into ~25-minute chunks—processing Chunk 1 immediately while the student starts watching.
-- **Multimodal Context Extraction:** `ffmpeg` extracts mono audio for **Amazon Transcribe** (auto-detecting German or English) while scene-change detection captures slide keyframes from TUM Live's presentation stream.
-- **Question & Break-Slot Synthesis:** **Amazon Bedrock** (`Converse` API) aligns slide markdown summaries with timestamped transcript segments to generate conceptual multiple-choice questions and natural pause points.
+- **Multimodal Context Extraction:** `ffmpeg` extracts mono audio for **Whisper** (`large-v3-turbo` through faster-whisper, on Metal on Apple Silicon, auto-detecting German or English) while scene-change detection captures slide keyframes from TUM Live's presentation stream, which the local vision model turns into markdown notes.
+- **Question & Break-Slot Synthesis:** a local model on **Ollama** (`qwen3.5:9b` by default, JSON-schema-constrained output) aligns slide markdown summaries with timestamped transcript segments to generate conceptual multiple-choice questions and natural pause points.
 - **Login-Protected Course Support:** For restricted TUM courses, the extension passes the student's temporary signed HLS playlist URL in memory for active ingestion—it is never logged or persisted on the backend[cite: 1].
 
 ---
@@ -52,7 +52,7 @@ The platform connects a privacy-first browser extension, a Python/PostgreSQL ing
 ## Project Structure
 
 ```text
-├── backend/       # FastAPI (Python 3.14), psycopg3, Alembic migrations, AWS AI pipeline
+├── backend/       # FastAPI (Python 3.14), psycopg3, Alembic migrations, Whisper + Ollama AI pipeline
 ├── extension/     # Cross-browser extension (Chrome MV3 & Firefox MV2) with Shadow-DOM UI
 ├── frontend/      # Next.js 16 Lecturer Control & Analytics Dashboard
 ├── docs/          # Architecture diagrams & product documentation

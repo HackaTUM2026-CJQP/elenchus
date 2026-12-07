@@ -10,6 +10,12 @@ a pause boundary, preferring a section start the lecturer set on TUM Live,
 then the end of a transcript sentence, and a silence only as a fallback (TUM
 Live reports only silences of 30 s or more, mostly before and after the
 lecture). The AI planning prompt asks for the same order.
+
+TUM Live's silence detection misses quiet lecturers: it can report half an
+hour of speech as silent. So ingestion skips TUM Live's dead air only where a
+speech detector finds no speech either (`split_range`, `has_lecture_speech`),
+and drops the parts of its silences that the transcript shows spoken
+(`without_speech`).
 """
 
 import math
@@ -22,6 +28,14 @@ from typing import Literal, Protocol
 LEADING_SILENCE_MAX_START_SEC = 30
 TRAILING_SILENCE_MAX_GAP_SEC = 60
 DEAD_AIR_MIN_SEC = 120
+# TUM Live's dead air is checked for speech in pieces this long; a piece with
+# this much speech belongs to the lecture (a stray word or a microphone check
+# before it doesn't).
+DEAD_AIR_PIECE_SEC = 300
+DEAD_AIR_MIN_SPEECH_SEC = 20.0
+# What is left of a TUM Live silence once the transcript's speech is taken
+# out counts as a silence only if it is this long (TUM Live's own minimum).
+MIN_SILENCE_SEC = 30.0
 
 # Break slots: a pause starts this long after the last word of a sentence
 # (at most half the gap to the next segment, so it never cuts into it).
@@ -105,14 +119,18 @@ class Chunk:
         return self.end_sec - self.start_sec
 
 
-class TimedText(Protocol):
-    """Anything with a time span and text, such as a transcript segment."""
+class TimeSpan(Protocol):
+    """Anything with a time span, such as a stretch of speech."""
 
     @property
     def start_sec(self) -> float: ...
 
     @property
     def end_sec(self) -> float: ...
+
+
+class TimedText(TimeSpan, Protocol):
+    """Anything with a time span and text, such as a transcript segment."""
 
     @property
     def text(self) -> str: ...
@@ -203,6 +221,29 @@ def trim_dead_air(
     return SpeechBounds(start_sec=start_sec, end_sec=max(start_sec, round(end)))
 
 
+def split_range(
+    start_sec: int, end_sec: int, piece_sec: int = DEAD_AIR_PIECE_SEC
+) -> list[tuple[int, int]]:
+    """`[start_sec, end_sec)` cut into consecutive pieces of `piece_sec`, in
+    order; empty when the range is. A rest shorter than a fifth of a piece
+    joins the last full piece (a few seconds of audio say little and may be
+    too short to extract)."""
+    pieces = [
+        (start, min(start + piece_sec, end_sec))
+        for start in range(start_sec, end_sec, piece_sec)
+    ]
+    if len(pieces) > 1 and pieces[-1][1] - pieces[-1][0] < piece_sec / 5:
+        pieces[-2:] = [(pieces[-2][0], end_sec)]
+    return pieces
+
+
+def has_lecture_speech(spans: Iterable[TimeSpan]) -> bool:
+    """Whether a piece of dead air with these stretches of speech belongs to
+    the lecture: at least `DEAD_AIR_MIN_SPEECH_SEC` of speech in all."""
+    spoken = sum(max(0.0, span.end_sec - span.start_sec) for span in spans)
+    return spoken >= DEAD_AIR_MIN_SPEECH_SEC
+
+
 def plan_chunks(
     bounds: SpeechBounds,
     *,
@@ -261,6 +302,40 @@ def clip_silences(
         if silence.end > start_sec and silence.start < end_sec
     ]
     return sorted(clipped, key=lambda silence: silence.start)
+
+
+def without_speech(
+    silences: Iterable[Silence],
+    speech: Iterable[TimeSpan],
+    *,
+    min_sec: float = MIN_SILENCE_SEC,
+) -> list[Silence]:
+    """`silences` without the time in which `speech` (transcript segments)
+    shows someone talking, sorted. A silence without speech stays as it is;
+    of one with speech, only the pieces of at least `min_sec` remain. TUM
+    Live misses quiet speech, and a silence's start is a pause boundary, so a
+    wrong silence could pause the video mid-sentence."""
+    spans = sorted(
+        (span for span in speech if span.end_sec > span.start_sec),
+        key=lambda span: span.start_sec,
+    )
+    kept: list[Silence] = []
+    for silence in sorted(silences, key=lambda silence: silence.start):
+        pieces: list[Silence] = []
+        cursor = silence.start
+        for span in spans:
+            if span.end_sec <= cursor:
+                continue
+            if span.start_sec >= silence.end:
+                break
+            pieces.append(Silence(cursor, span.start_sec))
+            cursor = max(cursor, span.end_sec)
+        if not pieces:
+            kept.append(silence)
+            continue
+        pieces.append(Silence(cursor, silence.end))
+        kept.extend(piece for piece in pieces if piece.length >= min_sec)
+    return kept
 
 
 def ends_sentence(text: str) -> bool:

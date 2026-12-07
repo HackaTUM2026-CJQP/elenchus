@@ -17,6 +17,14 @@ class MediaError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
+class SpeechSpan:
+    """A stretch in which someone speaks, in seconds into the recording."""
+
+    start_sec: float
+    end_sec: float
+
+
+@dataclass(frozen=True, slots=True)
 class Keyframe:
     """One slide frame: when it appears, in seconds into the recording, and
     the frame as JPEG bytes."""
@@ -49,3 +57,12 @@ class MediaSource(ABC):
         `[start_sec, end_sec)`, sorted by time, with timestamps in seconds
         into the recording: at most one per 20 s and about 15 per call, at
         most 1280 px wide. Raises `MediaError`."""
+
+    @abstractmethod
+    def find_speech(
+        self, playlist_url: str, start_sec: float, end_sec: float
+    ) -> list[SpeechSpan]:
+        """Where `[start_sec, end_sec)` of the recording has speech: sorted
+        spans, in seconds into the recording, without text. Ingestion checks
+        the dead air TUM Live reports with it before skipping any. Raises
+        `MediaError`."""

@@ -42,6 +42,12 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-reply_challenge}:${POSTGRES_PASSWORD:-reply_challenge}@db:5432/${POSTGRES_DB:-reply_challenge}
       CORS_ORIGINS: http://localhost:3000
+      # Ollama on the host (AI_PROVIDER=ollama). Docker on macOS can't use
+      # Metal, so faster-whisper runs on the CPU here: run the backend with
+      # `uv run fastapi dev` on a Mac for faster transcription.
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:80"
     volumes:

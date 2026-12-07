@@ -102,10 +102,15 @@ def fake_models(monkeypatch: pytest.MonkeyPatch) -> dict[str, FakeModel]:
     return models
 
 
-def test_device_candidates():
+def test_device_candidates(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(
+        whisper,
+        "_compute_types",
+        lambda device: frozenset({"float32"} if device == "mps" else {"float16"}),
+    )
     assert device_candidates("cpu") == [DeviceChoice("cpu", "int8")]
     assert device_candidates("mps") == [
-        DeviceChoice("mps", "float16"),
+        DeviceChoice("mps", "float32"),
         DeviceChoice("cpu", "int8"),
     ]
     assert device_candidates("cuda")[0] == DeviceChoice("cuda", "float16")
@@ -114,9 +119,13 @@ def test_device_candidates():
 def test_auto_device_tries_mps_on_apple_silicon(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(whisper, "_has_cuda", lambda: False)
     monkeypatch.setattr(whisper, "_is_apple_silicon", lambda: True)
-    monkeypatch.setattr(whisper, "_supports_device", lambda device: device == "mps")
+    monkeypatch.setattr(
+        whisper,
+        "_compute_types",
+        lambda device: frozenset({"float32"} if device == "mps" else ()),
+    )
     assert device_candidates("auto") == [
-        DeviceChoice("mps", "float16"),
+        DeviceChoice("mps", "float32"),
         DeviceChoice("cpu", "int8"),
     ]
     monkeypatch.setattr(whisper, "_is_apple_silicon", lambda: False)

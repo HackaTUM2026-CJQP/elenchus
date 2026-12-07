@@ -1,5 +1,6 @@
-"""Settings: the fall back to the mock providers when AWS can't be used,
-how boto3 gets the keys, and the parsing of list and chunk settings."""
+"""Settings: the local providers by default, the fall back to the mock
+providers when a selected AWS provider can't be used, how boto3 gets the keys,
+and the parsing of list and chunk settings."""
 
 import pytest
 from pydantic import ValidationError
@@ -7,9 +8,14 @@ from pydantic import ValidationError
 from app import config
 from app.config import Settings
 from app.services import providers
+from app.services.ai.bedrock import BedrockAIProvider
 from app.services.ai.mock import MockAIProvider
+from app.services.ai.ollama import OllamaAIProvider
+from app.services.media import FfmpegMediaSource
 from app.services.media_mock import MockMediaSource
+from app.services.transcription.aws_transcribe import AwsTranscriber
 from app.services.transcription.mock import MockTranscriber
+from app.services.transcription.whisper import WhisperTranscriber
 
 AWS_VARIABLES = (
     "MOCK_AWS",
@@ -18,6 +24,7 @@ AWS_VARIABLES = (
     "AWS_SESSION_TOKEN",
     "CORS_ORIGINS",
     "TRANSCRIPTION_PROVIDER",
+    "AI_PROVIDER",
 )
 
 
@@ -35,16 +42,36 @@ def make_settings(**values: object) -> Settings:
 
 
 class TestMockFallback:
-    def test_without_credentials_the_mock_providers_are_used(
-        self, no_aws: None, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_the_local_providers_need_no_aws_credentials(self, no_aws: None) -> None:
         settings = make_settings(mock_aws=False)
+        assert settings.transcription_provider == "whisper"
+        assert settings.ai_provider == "ollama"
+        assert settings.needs_aws() is False
+        assert settings.mock_aws is False
+
+    @pytest.mark.parametrize(
+        "providers_needing_aws",
+        [
+            {"transcription_provider": "aws"},
+            {"ai_provider": "bedrock"},
+            {"transcription_provider": "aws", "ai_provider": "bedrock"},
+        ],
+    )
+    def test_aws_providers_without_credentials_fall_back_to_the_mocks(
+        self,
+        no_aws: None,
+        caplog: pytest.LogCaptureFixture,
+        providers_needing_aws: dict[str, str],
+    ) -> None:
+        settings = make_settings(mock_aws=False, **providers_needing_aws)
         assert settings.mock_aws is True
         assert "no AWS credentials were found" in caplog.text
 
     def test_explicit_keys_keep_the_real_providers(self, no_aws: None) -> None:
         settings = make_settings(
             mock_aws=False,
+            transcription_provider="aws",
+            ai_provider="bedrock",
             aws_access_key_id="AKIATESTEXAMPLE",
             aws_secret_access_key="test-secret",
         )
@@ -54,11 +81,42 @@ class TestMockFallback:
         self, no_aws: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(config, "_default_aws_credentials_found", lambda: True)
-        assert make_settings(mock_aws=False).mock_aws is False
+        settings = make_settings(mock_aws=False, ai_provider="bedrock")
+        assert settings.mock_aws is False
 
     def test_a_key_without_its_secret_is_not_enough(self, no_aws: None) -> None:
-        settings = make_settings(mock_aws=False, aws_access_key_id="AKIATESTEXAMPLE")
+        settings = make_settings(
+            mock_aws=False,
+            ai_provider="bedrock",
+            aws_access_key_id="AKIATESTEXAMPLE",
+        )
         assert settings.mock_aws is True
+
+    @pytest.mark.parametrize(
+        ("transcription", "ai", "transcriber_type", "ai_type"),
+        [
+            ("whisper", "ollama", WhisperTranscriber, OllamaAIProvider),
+            ("aws", "bedrock", AwsTranscriber, BedrockAIProvider),
+        ],
+    )
+    def test_the_settings_select_the_real_providers(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        transcription: str,
+        ai: str,
+        transcriber_type: type,
+        ai_type: type,
+    ) -> None:
+        monkeypatch.setattr(config.settings, "mock_aws", False)
+        monkeypatch.setattr(config.settings, "transcription_provider", transcription)
+        monkeypatch.setattr(config.settings, "ai_provider", ai)
+        providers.reset_providers()
+        try:
+            assert isinstance(providers.get_media_source(), FfmpegMediaSource)
+            assert isinstance(providers.get_transcriber(), transcriber_type)
+            assert isinstance(providers.get_ai_provider(), ai_type)
+        finally:
+            providers.reset_providers()
 
     def test_mock_aws_selects_every_mock_provider(
         self, monkeypatch: pytest.MonkeyPatch
@@ -130,9 +188,12 @@ class TestParsing:
         monkeypatch.setenv("CORS_ORIGINS", value)
         assert make_settings(mock_aws=True).cors_origins == expected
 
-    def test_transcription_provider_is_case_insensitive(self, no_aws: None) -> None:
-        settings = make_settings(mock_aws=True, transcription_provider=" Whisper ")
+    def test_providers_are_case_insensitive(self, no_aws: None) -> None:
+        settings = make_settings(
+            mock_aws=True, transcription_provider=" Whisper ", ai_provider="Ollama"
+        )
         assert settings.transcription_provider == "whisper"
+        assert settings.ai_provider == "ollama"
 
     def test_tum_live_base_url_loses_its_trailing_slash(self, no_aws: None) -> None:
         settings = make_settings(mock_aws=True, tum_live_base_url="https://tum.live/")
@@ -141,3 +202,18 @@ class TestParsing:
     def test_chunks_may_not_exceed_the_maximum(self, no_aws: None) -> None:
         with pytest.raises(ValidationError, match="chunk_sec must not exceed"):
             make_settings(mock_aws=True, chunk_sec=2000, max_chunk_sec=1800)
+
+    def test_one_lecture_at_a_time_on_the_local_gpu(self, no_aws: None) -> None:
+        local = make_settings(mock_aws=False)
+        assert local.ingestion_worker_count() == 1
+        aws = make_settings(
+            mock_aws=False,
+            transcription_provider="aws",
+            ai_provider="bedrock",
+            aws_access_key_id="AKIDEXAMPLE",
+            aws_secret_access_key="secret",
+        )
+        assert aws.ingestion_worker_count() == 2
+        assert make_settings(mock_aws=True).ingestion_worker_count() == 2
+        explicit = make_settings(mock_aws=False, ingestion_workers=3)
+        assert explicit.ingestion_worker_count() == 3

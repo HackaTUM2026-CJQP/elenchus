@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.services.media_base import SpeechSpan
 from app.services.timeline import (
     Chunk,
     PauseBoundary,
@@ -12,11 +13,14 @@ from app.services.timeline import (
     fallback_break_slots,
     finalize_break_slots,
     format_timestamp,
+    has_lecture_speech,
     pause_boundaries,
     plan_chunks,
     question_budget,
     snap_to_boundary,
+    split_range,
     trim_dead_air,
+    without_speech,
 )
 from app.services.transcription.base import TranscriptSegment
 from tests.helpers import SILENCES_54307, SYNTHETIC_SILENCES
@@ -131,6 +135,50 @@ class TestPlanChunks:
 )
 def test_question_budget(duration: float, expected: tuple[int, int]) -> None:
     assert question_budget(duration) == expected
+
+
+class TestDeadAirCheck:
+    def test_split_range_cuts_dead_air_into_pieces(self) -> None:
+        assert split_range(0, 700, 300) == [(0, 300), (300, 600), (600, 700)]
+        # A rest under a fifth of a piece joins the last full piece.
+        assert split_range(0, 1535)[-2:] == [(900, 1200), (1200, 1535)]
+        assert split_range(0, 40) == [(0, 40)]
+        assert split_range(5787, 5787) == []
+
+    def test_lecture_speech_needs_twenty_seconds(self) -> None:
+        assert not has_lecture_speech([])
+        # A microphone check and a cough: 15 s in all.
+        assert not has_lecture_speech([SpeechSpan(10, 22), SpeechSpan(200, 203)])
+        assert has_lecture_speech([SpeechSpan(10, 22), SpeechSpan(200, 208)])
+
+
+class TestWithoutSpeech:
+    def test_speech_splits_a_silence_and_short_pieces_go(self) -> None:
+        # Lecture 76519: TUM Live reports 28:56-32:04 silent, Whisper hears it.
+        speech = [
+            TranscriptSegment(1800, 1810, "So W is the weight vector."),
+            TranscriptSegment(1850, 1900, "And W0 is the offset."),
+        ]
+        assert without_speech([Silence(1736, 1924)], speech) == [
+            Silence(1736, 1800),
+            Silence(1810, 1850),
+        ]
+
+    def test_speech_overlapping_both_ends(self) -> None:
+        speech = [SpeechSpan(90, 110), SpeechSpan(190, 210)]
+        assert without_speech([Silence(100, 200)], speech) == [Silence(110, 190)]
+
+    def test_a_silence_full_of_speech_disappears(self) -> None:
+        speech = [SpeechSpan(0, 20), SpeechSpan(25, 60)]
+        assert without_speech([Silence(0, 60)], speech) == []
+
+    def test_silences_without_speech_stay_even_when_short(self) -> None:
+        # Clipped to a chunk, a silence can be shorter than TUM Live's 30 s.
+        speech = [SpeechSpan(500, 510)]
+        assert without_speech([Silence(3020, 3035), Silence(0, 100)], speech) == [
+            Silence(0, 100),
+            Silence(3020, 3035),
+        ]
 
 
 def test_clip_silences_cuts_to_the_chunk() -> None:

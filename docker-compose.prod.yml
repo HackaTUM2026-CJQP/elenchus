@@ -42,6 +42,10 @@ services:
       - path: ./backend/.env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-reply_challenge}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-reply_challenge}
+      # Ollama on the host (AI_PROVIDER=ollama, the default).
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports:
       - "${BACKEND_PORT:-8000}:80"
     volumes:

@@ -1,12 +1,15 @@
 """Local transcription with faster-whisper (`TRANSCRIPTION_PROVIDER=whisper`).
 
-- Model `settings.whisper_model` (for example `small`), loaded once per
-  process and shared; inference is serialized with a lock, because one
+- Model `settings.whisper_model` (`large-v3-turbo` by default), loaded once
+  per process and shared; inference is serialized with a lock, because one
   transcription already uses all the cores (or the GPU) it is given.
 - Device `settings.whisper_device`: `auto` tries CTranslate2's Metal (MPS)
-  backend on Apple Silicon (about 3x faster than the CPU there) and CUDA where
-  available, each checked with a warm-up and falling back to the CPU with int8
-  weights; `cpu`, `cuda` and `mps` force a device.
+  backend on Apple Silicon and CUDA where available, each with the fastest
+  compute type it reports (float16, or float32 where float16 isn't
+  supported) and checked with a warm-up, falling back to the CPU with int8
+  weights; `cpu`, `cuda` and `mps` force a device. On an M3 Pro,
+  large-v3-turbo takes about 2.2 min per 25 min of audio on MPS and about
+  5.6 min on the CPU.
 - The first chunk detects the language, restricted to German vs English (the
   larger of the two probabilities wins); later chunks pass it in.
 - Silero VAD skips silence, which avoids Whisper's hallucinations on dead air.
@@ -46,7 +49,8 @@ LANGUAGE_DETECTION_SEGMENTS = 3
 BEAM_SIZE = 5
 VAD_PARAMETERS = {"min_silence_duration_ms": 500, "speech_pad_ms": 300}
 CPU_COMPUTE_TYPE = "int8"
-GPU_COMPUTE_TYPE = "float16"
+# Best first; CTranslate2's MPS backend may offer only float32.
+GPU_COMPUTE_TYPES = ("float16", "float32")
 MAX_CPU_THREADS = 8
 
 
@@ -74,15 +78,23 @@ def device_candidates(setting: str) -> list[DeviceChoice]:
     if requested == "cpu":
         return [cpu]
     if requested in ("cuda", "mps"):
-        return [DeviceChoice(requested, GPU_COMPUTE_TYPE), cpu]
+        return [DeviceChoice(requested, _gpu_compute_type(requested)), cpu]
     if requested != "auto":
         logger.warning("Unknown WHISPER_DEVICE %r; using auto", setting)
     candidates = []
     if _has_cuda():
-        candidates.append(DeviceChoice("cuda", GPU_COMPUTE_TYPE))
+        candidates.append(DeviceChoice("cuda", _gpu_compute_type("cuda")))
     if _is_apple_silicon() and _supports_device("mps"):
-        candidates.append(DeviceChoice("mps", GPU_COMPUTE_TYPE))
+        candidates.append(DeviceChoice("mps", _gpu_compute_type("mps")))
     return [*candidates, cpu]
+
+
+def _gpu_compute_type(device: str) -> str:
+    """The fastest of `GPU_COMPUTE_TYPES` that `device` supports."""
+    supported = _compute_types(device)
+    return next(
+        (kind for kind in GPU_COMPUTE_TYPES if kind in supported), GPU_COMPUTE_TYPES[0]
+    )
 
 
 def _is_apple_silicon() -> bool:
@@ -90,12 +102,16 @@ def _is_apple_silicon() -> bool:
 
 
 def _supports_device(device: str) -> bool:
+    return bool(_compute_types(device))
+
+
+def _compute_types(device: str) -> frozenset[str]:
     import ctranslate2
 
     try:
-        return bool(ctranslate2.get_supported_compute_types(device))
+        return frozenset(ctranslate2.get_supported_compute_types(device))
     except ValueError, RuntimeError:  # not compiled with this backend
-        return False
+        return frozenset()
 
 
 def _has_cuda() -> bool:

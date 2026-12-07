@@ -15,8 +15,8 @@ and the response shape of `.overnight/api-contract.md`:
 - `POST .../slides-pdf` with a generated one-page PDF;
 - `POST /api/lectures/ingest` rejecting a playlist URL on a non-TUM host (422).
 
-The AI endpoints call the backend's configured AI provider (Bedrock in live
-mode), so a full run takes a minute or two.
+The AI endpoints call the backend's configured AI provider (a local model on
+Ollama or Bedrock in live mode), so a full run takes a few minutes.
 
 Side effects are kept small: attempts and rephrasings go to a temporary
 lecturer question (a copy of a real one) that is deleted at the end together
