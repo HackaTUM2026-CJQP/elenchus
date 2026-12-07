@@ -15,7 +15,7 @@ RUN uv sync --locked
 
 # faster-whisper (TRANSCRIPTION_PROVIDER=whisper) downloads its model here on
 # first use; mount a volume to keep it, or bake one into the image with
-# `--build-arg WHISPER_PRELOAD_MODEL=small`.
+# `--build-arg WHISPER_PRELOAD_MODEL=large-v3-turbo`.
 ENV HF_HOME=/code/.cache/huggingface
 ARG WHISPER_PRELOAD_MODEL=""
 RUN if [ -n "$WHISPER_PRELOAD_MODEL" ]; then \

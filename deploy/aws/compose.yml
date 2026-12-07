@@ -36,6 +36,9 @@ services:
       - path: ./backend/.env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-reply_challenge}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-reply_challenge}
+      # The instance is too small for local models: Transcribe and Bedrock.
+      TRANSCRIPTION_PROVIDER: aws
+      AI_PROVIDER: bedrock
     volumes:
       - whisper_models:/code/.cache/huggingface
     depends_on:
