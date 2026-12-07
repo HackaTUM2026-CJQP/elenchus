@@ -103,7 +103,6 @@ from app.services.tum_live import (
 
 logger = logging.getLogger(__name__)
 
-MAX_WORKERS = 2
 UNFINISHED_STATUSES: tuple[LectureStatus, ...] = (
     "pending",
     "processing_first_chunk",
@@ -566,7 +565,8 @@ def _enqueue(tum_stream_id: int, lecture_id: UUID) -> bool:
             return False
         if _executor is None:
             _executor = ThreadPoolExecutor(
-                max_workers=MAX_WORKERS, thread_name_prefix="ingest"
+                max_workers=settings.ingestion_worker_count(),
+                thread_name_prefix="ingest",
             )
         try:
             _executor.submit(_run_step, tum_stream_id, lecture_id)

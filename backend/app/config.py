@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     first_chunk_sec: int = Field(default=1500, gt=0)
     chunk_sec: int = Field(default=1500, gt=0)
     max_chunk_sec: int = Field(default=1800, gt=0)
+    # Lectures processed at the same time. Unset: one while Whisper or Ollama
+    # runs on this machine (they share its GPU, so a second lecture only
+    # slows the first down), two with Amazon Transcribe and Bedrock.
+    ingestion_workers: int | None = Field(default=None, ge=1)
 
     # Upper bounds for slow external calls, in seconds.
     http_timeout_sec: float = Field(default=20.0, gt=0)
@@ -149,6 +153,13 @@ class Settings(BaseSettings):
             )
             self.mock_aws = True
         return self
+
+    def ingestion_worker_count(self) -> int:
+        """`ingestion_workers`, or its default for the selected providers."""
+        if self.ingestion_workers is not None:
+            return self.ingestion_workers
+        local = self.transcription_provider == "whisper" or self.ai_provider == "ollama"
+        return 1 if local and not self.mock_aws else 2
 
     def needs_aws(self) -> bool:
         """Whether a selected provider calls AWS (Transcribe or Bedrock)."""

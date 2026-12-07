@@ -202,3 +202,18 @@ class TestParsing:
     def test_chunks_may_not_exceed_the_maximum(self, no_aws: None) -> None:
         with pytest.raises(ValidationError, match="chunk_sec must not exceed"):
             make_settings(mock_aws=True, chunk_sec=2000, max_chunk_sec=1800)
+
+    def test_one_lecture_at_a_time_on_the_local_gpu(self, no_aws: None) -> None:
+        local = make_settings(mock_aws=False)
+        assert local.ingestion_worker_count() == 1
+        aws = make_settings(
+            mock_aws=False,
+            transcription_provider="aws",
+            ai_provider="bedrock",
+            aws_access_key_id="AKIDEXAMPLE",
+            aws_secret_access_key="secret",
+        )
+        assert aws.ingestion_worker_count() == 2
+        assert make_settings(mock_aws=True).ingestion_worker_count() == 2
+        explicit = make_settings(mock_aws=False, ingestion_workers=3)
+        assert explicit.ingestion_worker_count() == 3
