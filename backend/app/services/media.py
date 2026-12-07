@@ -31,7 +31,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.config import settings
-from app.services.media_base import Keyframe, MediaError, MediaSource
+from app.services import vad
+from app.services.media_base import Keyframe, MediaError, MediaSource, SpeechSpan
 from app.services.redaction import redact
 
 logger = logging.getLogger(__name__)
@@ -114,6 +115,16 @@ class FfmpegMediaSource(MediaSource):
             output.unlink(missing_ok=True)
             raise
         return output
+
+    def find_speech(
+        self, playlist_url: str, start_sec: float, end_sec: float
+    ) -> list[SpeechSpan]:
+        """The range's audio, checked with Silero VAD (`app.services.vad`)."""
+        audio = self.extract_audio(playlist_url, start_sec, end_sec)
+        try:
+            return vad.find_speech(audio, start_sec=start_sec)
+        finally:
+            audio.unlink(missing_ok=True)
 
     # Keyframes
 

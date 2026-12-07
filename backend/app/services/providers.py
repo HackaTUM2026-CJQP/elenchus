@@ -27,6 +27,11 @@ Contracts for the real implementations (interfaces and result types in
             # scene filter select='eq(n,0)+gt(scene,0.06)', <= 1 frame / 20 s,
             # ~15 per call, <= 1280 px wide, JPEG quality 5; timestamps in
             # recording seconds (start_sec + frame offset)
+        def find_speech(
+            self, playlist_url: str, start_sec: float, end_sec: float
+        ) -> list[SpeechSpan]: ...
+            # extract_audio, then Silero VAD (app/services/vad.py) on the CPU;
+            # spans in recording seconds
 
     # app/services/transcription/whisper.py (TRANSCRIPTION_PROVIDER=whisper,
     # the default)

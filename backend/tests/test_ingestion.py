@@ -5,6 +5,7 @@ import logging
 import threading
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -14,10 +15,10 @@ from psycopg.rows import DictRow
 
 from app.services import ingestion, providers, tum_live
 from app.services.ingestion import IngestHints
-from app.services.media_base import MediaError
+from app.services.media_base import MediaError, SpeechSpan
 from app.services.media_mock import MockMediaSource
-from app.services.timeline import Silence
-from app.services.tum_live import LectureRef, WatchMetadata
+from app.services.timeline import Silence, SpeechBounds
+from app.services.tum_live import LectureRef, ViewPlaylists, WatchMetadata
 from tests.helpers import (
     ITP_COURSE_ID,
     ITP_COURSE_NAME,
@@ -69,10 +70,154 @@ class UrlQuotingMediaSource(MockMediaSource):
         raise MediaError(f"{playlist_url}: Server returned 403 Forbidden")
 
 
+class SpeakingMediaSource(MockMediaSource):
+    """The mock media source, hearing speech in `[speech_from, speech_until)`
+    (the mock hears none) and recording each range checked for speech."""
+
+    def __init__(
+        self, speech_from: float, speech_until: float, *, fail: bool = False
+    ) -> None:
+        self.speech = (speech_from, speech_until)
+        self.fail = fail
+        self.checked: list[tuple[float, float]] = []
+
+    def find_speech(
+        self, playlist_url: str, start_sec: float, end_sec: float
+    ) -> list[SpeechSpan]:
+        self.checked.append((start_sec, end_sec))
+        if self.fail:
+            raise MediaError("ffmpeg timed out while extracting the audio.")
+        start, end = max(start_sec, self.speech[0]), min(end_sec, self.speech[1])
+        return [SpeechSpan(start, end)] if start < end else []
+
+
 def quiz_data(client: TestClient, stream: int = 55140) -> dict[str, Any]:
     response = client.get(f"/api/lectures/{stream}/quiz-data")
     assert response.status_code == 200, response.text
     return response.json()
+
+
+class TestDeadAir:
+    def test_speech_in_tum_lives_dead_air_is_processed(
+        self,
+        client: TestClient,
+        tum_55140: FakeTumLive,
+        transcriber: RecordingTranscriber,
+    ) -> None:
+        # TUM Live reports 0-1535 and 5787-7800 silent; there is speech in
+        # 1000-6000.
+        media = SpeakingMediaSource(1000, 6000)
+        providers.override_providers(media_source=media)
+        response = client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
+        assert response.status_code == 202, response.text
+        wait_until_idle()
+
+        # Checked once, before chunk 1: the leading dead air forwards up to
+        # the first piece with speech, the trailing one backwards.
+        assert media.checked == [
+            (0, 300),
+            (300, 600),
+            (600, 900),
+            (900, 1200),
+            (7587, 7799),
+            (7287, 7587),
+            (6987, 7287),
+            (6687, 6987),
+            (6387, 6687),
+            (6087, 6387),
+            (5787, 6087),
+        ]
+        assert transcriber.calls[0].chunk_start_sec == 1000
+        data = quiz_data(client)
+        assert data["status"] == "completed"
+        assert (data["speech_start_sec"], data["speech_end_sec"]) == (1000, 6000)
+        assert data["processed_until_sec"] == 6000
+
+    def test_dead_air_without_speech_is_skipped(
+        self, client: TestClient, tum_55140: FakeTumLive
+    ) -> None:
+        media = SpeakingMediaSource(0, 0)
+        providers.override_providers(media_source=media)
+        client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
+        wait_until_idle()
+
+        assert len(media.checked) == 5 + 7  # every piece of both stretches
+        data = quiz_data(client)
+        assert data["status"] == "completed"
+        assert (data["speech_start_sec"], data["speech_end_sec"]) == (1535, 5787)
+
+    def test_a_failed_check_fails_the_lecture_and_a_retry_checks_again(
+        self, client: TestClient, tum_55140: FakeTumLive
+    ) -> None:
+        # The network went away: TUM Live's word must not settle the bounds.
+        media = SpeakingMediaSource(1000, 6000, fail=True)
+        providers.override_providers(media_source=media)
+        client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
+        wait_until_idle()
+
+        data = quiz_data(client)
+        assert data["status"] == "failed"
+        assert "ffmpeg timed out" in data["error_message"]
+        assert media.checked == [(0, 300)]
+
+        media.fail = False
+        client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
+        wait_until_idle()
+        data = quiz_data(client)
+        assert data["status"] == "completed"
+        assert (data["speech_start_sec"], data["speech_end_sec"]) == (1000, 6000)
+
+    def test_leading_dead_air_is_kept_once_a_chunk_is_processed(
+        self, client: TestClient
+    ) -> None:
+        media = SpeakingMediaSource(0, 7799)
+        providers.override_providers(media_source=media)
+        lecture = {
+            "id": uuid4(),
+            "tum_stream_id": 55140,
+            "processed_until_sec": 3035,
+            "speech_start_sec": 1000,  # where chunk 1 started, after a check
+        }
+        playlists = ViewPlaylists.of(
+            {"COMBINED": playlist_url(ITP_SLUG, 55140, "COMBINED")}
+        )
+
+        bounds = ingestion._check_dead_air(
+            lecture,
+            playlists,
+            reported=SpeechBounds(1535, 5787),
+            cut=SpeechBounds(0, 7799),
+        )
+        # The stored start stays; only the trailing dead air is checked.
+        assert bounds == SpeechBounds(1000, 7799)
+        assert media.checked == [(7587, 7799)]
+
+    def test_importing_a_failed_lecture_again_keeps_its_checked_start(
+        self, client: TestClient, tum_55140: FakeTumLive, db: Connection[DictRow]
+    ) -> None:
+        # Chunk 1 ran from 16:40, found in TUM Live's dead air (0-25:35);
+        # then the lecture failed (the server restarted, say).
+        insert_lecture(
+            db,
+            55140,
+            slug=ITP_SLUG,
+            title="W10U05 Regular expressions",
+            status="failed",
+            duration_sec=7799,
+            speech=(1000, 5787),
+            processed_until_sec=2500,
+            silences=[{"start": 0, "end": 1535}],
+        )
+        db.commit()
+        media = SpeakingMediaSource(1000, 6000)
+        providers.override_providers(media_source=media)
+        client.post("/api/lectures/ingest", json={"lecture_url": URL_55140})
+        wait_until_idle()
+
+        data = quiz_data(client)
+        assert data["status"] == "completed"
+        assert (data["speech_start_sec"], data["speech_end_sec"]) == (1000, 6000)
+        assert all(start >= 5787 for start, _ in media.checked)
 
 
 class TestStateTransitions:

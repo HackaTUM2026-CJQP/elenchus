@@ -3,7 +3,8 @@
 `extract_audio` writes a small JSON descriptor instead of audio, which the
 mock transcriber turns into the mock lecture's sentences for that range;
 `extract_keyframes` returns tiny JPEGs tagged with the second they show,
-which the mock AI provider turns into the matching slide notes. Only the
+which the mock AI provider turns into the matching slide notes;
+`find_speech` hears nothing, so TUM Live's dead air is skipped as reported. Only the
 playlist's path seeds the mock lecture; its signed query is never kept.
 """
 
@@ -12,7 +13,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from app.services.media_base import Keyframe, MediaError, MediaSource
+from app.services.media_base import Keyframe, MediaError, MediaSource, SpeechSpan
 from app.services.mock_content import (
     MockLectureScript,
     default_language,
@@ -43,6 +44,13 @@ class MockMediaSource(MediaSource):
         with os.fdopen(handle, "w", encoding="utf-8") as file:
             json.dump(descriptor, file)
         return Path(name)
+
+    def find_speech(
+        self, playlist_url: str, start_sec: float, end_sec: float
+    ) -> list[SpeechSpan]:
+        """None: the mock lecture is silent wherever TUM Live reports dead air
+        (its script has sentences everywhere, so it couldn't tell)."""
+        return []
 
     def extract_keyframes(
         self, playlist_url: str, start_sec: float, end_sec: float

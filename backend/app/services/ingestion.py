@@ -15,6 +15,14 @@ break slots and questions, stored together with the new
 transcribed twice. Status: pending -> processing_first_chunk ->
 first_chunk_ready -> completed, or failed with `error_message`.
 
+Dead air: TUM Live reports silences, and the long ones at the start and end
+would be skipped (`trim_dead_air`). Its detection misses quiet lecturers, so
+before the first chunk the media source's speech detector checks that dead air
+in 5-minute pieces (forwards from the recording's start, backwards from its
+end), and processing starts and ends at the outermost lecture speech found.
+The result is kept in memory per lecture, so a restart checks again (the start
+only while no chunk is processed: a processed lecture keeps its stored start).
+
 Playlists: a student's extension sends the signed `playlistUrl` of each view
 from its own watch response (needed for courses that require a login). They
 are held in memory for the lecture's running job only, refreshed by later
@@ -39,6 +47,7 @@ its running jobs (they end `failed` and resume when imported again).
 """
 
 import logging
+import math
 import threading
 import time
 import traceback
@@ -73,7 +82,7 @@ from app.services.errors import (
     course_not_enabled,
 )
 from app.services.locks import KeyedLocks
-from app.services.media_base import MediaError
+from app.services.media_base import MediaError, SpeechSpan
 from app.services.redaction import redact
 from app.services.timeline import (
     BreakSlot,
@@ -85,10 +94,13 @@ from app.services.timeline import (
     fallback_break_slots,
     finalize_break_slots,
     format_timestamp,
+    has_lecture_speech,
     pause_boundaries,
     plan_chunks,
     question_budget,
+    split_range,
     trim_dead_air,
+    without_speech,
 )
 from app.services.transcription.base import TranscriptionError, TranscriptSegment
 from app.services.tum_live import (
@@ -128,6 +140,9 @@ class _HeldPlaylists:
 
 
 _held_playlists: dict[int, _HeldPlaylists] = {}
+# Speech bounds after checking TUM Live's dead air for speech, per lecture and
+# the bounds TUM Live's data gave (guarded by _registry_lock).
+_checked_bounds: dict[tuple[UUID, SpeechBounds], SpeechBounds] = {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,7 +370,11 @@ def _store_and_claim(
                     lecture_url = %(lecture_url)s,
                     duration_sec = coalesce(%(duration_sec)s, duration_sec),
                     silences_json = %(silences)s,
-                    speech_start_sec = coalesce(%(speech_start_sec)s, speech_start_sec),
+                    -- Once a chunk is processed, its start stays: it may be
+                    -- earlier than TUM Live's (speech found in dead air).
+                    speech_start_sec = CASE WHEN processed_until_sec > 0
+                        THEN speech_start_sec
+                        ELSE coalesce(%(speech_start_sec)s, speech_start_sec) END,
                     speech_end_sec = coalesce(%(speech_end_sec)s, speech_end_sec),
                     status = %(status)s, error_message = %(error_message)s
                 WHERE id = %(id)s
@@ -463,6 +482,7 @@ def stop() -> None:
         _active.clear()
         _rerun.clear()
         _held_playlists.clear()
+        _checked_bounds.clear()
 
 
 def resume_unfinished_lectures(course_id: int | None = None) -> int:
@@ -720,11 +740,15 @@ def _resolve_timeline(
             "TUM Live doesn't report this recording's length yet. Try again once "
             "the recording has been processed."
         )
-    bounds = trim_dead_air(
-        duration,
-        silences,
-        start_offset_sec=metadata.start_offset_sec if metadata else None,
-        end_offset_sec=metadata.end_offset_sec if metadata else None,
+    offsets = {
+        "start_offset_sec": metadata.start_offset_sec if metadata else None,
+        "end_offset_sec": metadata.end_offset_sec if metadata else None,
+    }
+    bounds = _check_dead_air(
+        lecture,
+        playlists,
+        reported=trim_dead_air(duration, silences, **offsets),
+        cut=trim_dead_air(duration, (), **offsets),
     )
     stored = {
         "duration_sec": round(duration),
@@ -748,6 +772,76 @@ def _resolve_timeline(
     return _Timeline(duration, silences, bounds)
 
 
+def _check_dead_air(
+    lecture: dict[str, Any],
+    playlists: ViewPlaylists,
+    *,
+    reported: SpeechBounds,
+    cut: SpeechBounds,
+) -> SpeechBounds:
+    """`reported` (the recording without TUM Live's dead air), widened to the
+    lecture speech that the audio of that dead air has. `cut` is the range
+    TUM Live's cut leaves, which bounds the search.
+
+    Leading dead air is searched from the cut's start forwards, piece by
+    piece, and processing starts at the first speech of the first piece with
+    lecture speech (`has_lecture_speech`); trailing dead air likewise from
+    the cut's end backwards. Leading dead air is only checked while no chunk
+    is processed yet; afterwards the stored start stays, the one chunk 1
+    started at (a processed chunk is never processed again)."""
+    key = (lecture["id"], reported)
+    with _registry_lock:
+        known = _checked_bounds.get(key)
+    if known is not None:
+        return known
+    playlist = playlists.audio_url()
+    if playlist is None:
+        return reported
+    start, end = reported.start_sec, reported.end_sec
+    if (lecture["processed_until_sec"] or 0) > 0:
+        stored = lecture["speech_start_sec"]
+        start = min(start, stored) if stored is not None else start
+    else:
+        pieces = split_range(cut.start_sec, reported.start_sec)
+        found = _lecture_speech(playlist, pieces)
+        if found:
+            start = max(cut.start_sec, math.floor(found[0].start_sec))
+    pieces = split_range(reported.end_sec, cut.end_sec)[::-1]
+    found = _lecture_speech(playlist, pieces)
+    if found:
+        end = min(cut.end_sec, math.ceil(found[-1].end_sec))
+    checked = SpeechBounds(start_sec=start, end_sec=max(start, end))
+    if checked != reported:
+        logger.info(
+            "Stream %s: TUM Live reports dead air with speech in it; processing "
+            "%s-%s instead of %s-%s",
+            lecture["tum_stream_id"],
+            format_timestamp(checked.start_sec),
+            format_timestamp(checked.end_sec),
+            format_timestamp(reported.start_sec),
+            format_timestamp(reported.end_sec),
+        )
+    with _registry_lock:
+        _checked_bounds[key] = checked
+    return checked
+
+
+def _lecture_speech(
+    playlist: str, pieces: Sequence[tuple[int, int]]
+) -> list[SpeechSpan]:
+    """The speech in the first of `pieces` that has lecture speech, or `[]`
+    when none has. A piece that can't be read raises `MediaError`, which
+    fails the lecture like any chunk's audio would: taking TUM Live's word
+    instead could finish a lecture without its speech for good."""
+    media = providers.get_media_source()
+    for start_sec, end_sec in pieces:
+        _checkpoint()
+        spans = media.find_speech(playlist, start_sec, end_sec)
+        if has_lecture_speech(spans):
+            return spans
+    return []
+
+
 def _build_chunk(
     lecture: dict[str, Any],
     playlists: ViewPlaylists,
@@ -765,7 +859,10 @@ def _build_chunk(
         raise _PipelineError(COURSE_DISABLED_MESSAGE)
     existing_questions = _question_texts(lecture["id"])
     low, high = question_budget(chunk.duration_sec)
-    silences = clip_silences(timeline.silences, chunk.start_sec, chunk.end_sec)
+    # TUM Live's silences, without the parts the transcript shows spoken.
+    silences = without_speech(
+        clip_silences(timeline.silences, chunk.start_sec, chunk.end_sec), segments
+    )
     chunk_sections = [
         section
         for section in sections
