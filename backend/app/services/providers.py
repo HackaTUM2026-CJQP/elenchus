@@ -1,9 +1,12 @@
 """Provider factory: mock or real media, transcription and AI implementations.
 
-`settings.mock_aws` (`MOCK_AWS`, forced on when no AWS credentials are
-found) selects the deterministic mocks; otherwise the real implementations are
-used. Each provider is created once per process on first use and then shared,
-so it must be thread-safe. Real modules are imported lazily, only when chosen.
+`settings.mock_aws` (`MOCK_AWS`, forced on when an AWS provider is selected
+but no AWS credentials are found) selects the deterministic mocks; otherwise
+the real implementations are used: by default local faster-whisper and a
+local model on Ollama, or Amazon Transcribe and Bedrock when
+`TRANSCRIPTION_PROVIDER=aws` and `AI_PROVIDER=bedrock`. Each provider is
+created once per process on first use and then shared, so it must be
+thread-safe. Real modules are imported lazily, only when chosen.
 
 Contracts for the real implementations (interfaces and result types in
 `app.services.media_base`, `app.services.transcription.base` and
@@ -25,7 +28,8 @@ Contracts for the real implementations (interfaces and result types in
             # ~15 per call, <= 1280 px wide, JPEG quality 5; timestamps in
             # recording seconds (start_sec + frame offset)
 
-    # app/services/transcription/whisper.py (TRANSCRIPTION_PROVIDER=whisper)
+    # app/services/transcription/whisper.py (TRANSCRIPTION_PROVIDER=whisper,
+    # the default)
     class WhisperTranscriber(Transcriber):
         def transcribe(
             self, audio_path: Path, *, chunk_start_sec: float,
@@ -44,7 +48,16 @@ Contracts for the real implementations (interfaces and result types in
             # parse items into sentence segments + chunk_start_sec, delete the
             # S3 objects and the job; raise TranscriptionError
 
-    # app/services/ai/bedrock.py
+    # app/services/ai/ollama.py (AI_PROVIDER=ollama, the default)
+    class OllamaAIProvider(AIProvider):
+        ...the AIProvider methods below...
+            # /api/chat at settings.ollama_host with settings.ollama_model,
+            # the task's JSON schema as `format`, thinking off, a fixed
+            # settings.ollama_num_ctx; images only for a vision model;
+            # validate like Bedrock (app/services/ai/structured.py) with one
+            # repair retry; raise AIProviderError
+
+    # app/services/ai/bedrock.py (AI_PROVIDER=bedrock)
     class BedrockAIProvider(AIProvider):
         def describe_slides(
             self, frames: Sequence[Keyframe], language: Language
@@ -136,9 +149,13 @@ def _ai_factory() -> AIProvider:
         from app.services.ai.mock import MockAIProvider
 
         return MockAIProvider()
-    from app.services.ai.bedrock import BedrockAIProvider
+    if settings.ai_provider == "bedrock":
+        from app.services.ai.bedrock import BedrockAIProvider
 
-    return BedrockAIProvider()
+        return BedrockAIProvider()
+    from app.services.ai.ollama import OllamaAIProvider
+
+    return OllamaAIProvider()
 
 
 _media_source = _Provider[MediaSource](_media_factory)
@@ -183,7 +200,14 @@ def describe_providers() -> str:
     """Which implementations the settings select, for the startup log."""
     if settings.mock_aws:
         return "mock media, mock transcription, mock AI (MOCK_AWS)"
-    return (
-        f"ffmpeg media, {settings.transcription_provider} transcription, "
-        f"Bedrock AI ({settings.bedrock_model_id})"
+    transcription = (
+        f"faster-whisper {settings.whisper_model}"
+        if settings.transcription_provider == "whisper"
+        else "Amazon Transcribe"
     )
+    ai = (
+        f"Ollama {settings.ollama_model} at {settings.ollama_host}"
+        if settings.ai_provider == "ollama"
+        else f"Bedrock {settings.bedrock_model_id}"
+    )
+    return f"ffmpeg media, {transcription} transcription, {ai} AI"

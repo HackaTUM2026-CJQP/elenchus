@@ -53,8 +53,12 @@ class Settings(BaseSettings):
     db_pool_min_size: int = 1
     db_pool_max_size: int = 10
 
-    # AWS. Without credentials the app falls back to the mock provider (see below).
+    # The deterministic mock providers instead of real media, transcription
+    # and AI (tests, demos). Forced on when a provider that needs AWS is
+    # selected but no AWS credentials are found (see below).
     mock_aws: bool = False
+
+    # AWS: only for TRANSCRIPTION_PROVIDER=aws and AI_PROVIDER=bedrock.
     aws_region: str = "eu-central-1"
     aws_access_key_id: str | None = Field(default=None, repr=False)
     aws_secret_access_key: str | None = Field(default=None, repr=False)
@@ -66,10 +70,27 @@ class Settings(BaseSettings):
     bedrock_model_id: str = "eu.anthropic.claude-haiku-5-5"
     bedrock_fallback_model_id: str = "eu.amazon.nova-pro-v1:0"
 
-    # Transcription: Amazon Transcribe via S3, or local faster-whisper.
-    transcription_provider: Literal["aws", "whisper"] = "aws"
-    whisper_model: str = "small"
+    # Transcription: local faster-whisper, or Amazon Transcribe via S3.
+    transcription_provider: Literal["whisper", "aws"] = "whisper"
+    # large-v3-turbo: about 2.2 min per 25 min of audio on an M3 Pro (Metal),
+    # far more accurate than `small` on German and technical terms.
+    whisper_model: str = "large-v3-turbo"
     whisper_device: str = "auto"
+
+    # AI: a local model on Ollama, or Amazon Bedrock.
+    ai_provider: Literal["ollama", "bedrock"] = "ollama"
+    # Also Ollama's own variable: host:port or a URL. In Docker, point it at
+    # the host (http://host.docker.internal:11434).
+    ollama_host: str = "http://localhost:11434"
+    # Needs vision for slide notes and for the frame sent with explanations.
+    ollama_model: str = "qwen3.5:9b"
+    # Context window in tokens for every request: a 30 min chunk's transcript,
+    # slide notes and the answer fit. Ollama's default would cut the prompt.
+    ollama_num_ctx: int = Field(default=32_768, ge=2_048)
+    # How long Ollama keeps the model in memory after a request (Ollama's
+    # duration syntax, e.g. 5m, 1h; -1 keeps it loaded). Long enough for the
+    # gaps between a student's quizzes; a cold start adds about 6 s.
+    ollama_keep_alive: str = "10m"
 
     # TUM Live and the HTTP API.
     tum_live_base_url: str = "https://live.rbg.tum.de"
@@ -84,9 +105,11 @@ class Settings(BaseSettings):
     # Upper bounds for slow external calls, in seconds.
     http_timeout_sec: float = Field(default=20.0, gt=0)
     ffmpeg_timeout_sec: float = Field(default=900.0, gt=0)
-    ai_timeout_sec: float = Field(default=120.0, gt=0)
+    # Generous for local models: a chunk's questions take a few minutes on a
+    # laptop.
+    ai_timeout_sec: float = Field(default=600.0, gt=0)
 
-    @field_validator("transcription_provider", mode="before")
+    @field_validator("transcription_provider", "ai_provider", mode="before")
     @classmethod
     def _normalize_provider(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
@@ -114,14 +137,22 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _fall_back_to_mock_without_credentials(self) -> Self:
-        if not self.mock_aws and not self.has_aws_credentials():
+        if not self.mock_aws and self.needs_aws() and not self.has_aws_credentials():
             logger.warning(
-                "MOCK_AWS is false, but no AWS credentials were found (neither "
-                "AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY nor a profile or role); "
-                "using the mock AWS provider. Set MOCK_AWS=true to silence this."
+                "TRANSCRIPTION_PROVIDER=%s and AI_PROVIDER=%s need AWS, but no AWS "
+                "credentials were found (neither AWS_ACCESS_KEY_ID/"
+                "AWS_SECRET_ACCESS_KEY nor a profile or role); using the mock "
+                "providers. Choose whisper and ollama to run locally, or set "
+                "MOCK_AWS=true to silence this.",
+                self.transcription_provider,
+                self.ai_provider,
             )
             self.mock_aws = True
         return self
+
+    def needs_aws(self) -> bool:
+        """Whether a selected provider calls AWS (Transcribe or Bedrock)."""
+        return self.transcription_provider == "aws" or self.ai_provider == "bedrock"
 
     def has_aws_credentials(self) -> bool:
         """Whether AWS calls can be signed: explicit keys or boto3's default chain."""
